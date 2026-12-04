@@ -1,0 +1,37 @@
+name: Open-Meteo endpoint comparison
+on:
+  push:
+    branches: ['diagnostics/open-meteo-comparison']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compare identical forecast requests
+        run: |
+          python -u - <<'PY'
+          from forecast import normalize, WIND, LOCATIONS
+          from urllib.request import Request, urlopen
+          from urllib.parse import urlencode
+          from datetime import datetime, timezone
+          import json, time
+          lat, lon = LOCATIONS['south_milton']
+          params = dict(latitude=lat, longitude=lon, hourly=','.join(WIND), forecast_days=7, timezone='GMT', wind_speed_unit='kn')
+          hosts = ['https://api.open-meteo.com/v1/forecast', 'https://weather.tk.gg/v1/forecast']
+          for attempt in range(1,4):
+              for host in hosts:
+                  start = time.monotonic()
+                  try:
+                      with urlopen(Request(host+'?'+urlencode(params), headers={'User-Agent':'SouthDevonWindArchive/1.0','Accept':'application/json'}), timeout=20) as response:
+                          data = json.loads(response.read(2000001))
+                      rows = normalize(data, WIND, datetime.now(timezone.utc))
+                      print(host, attempt, 'OK', len(rows), 'hours', round(time.monotonic()-start,2), 'seconds', 'grid', data.get('latitude'), data.get('longitude'), 'first', rows[0])
+                  except Exception as exc:
+                      print(host, attempt, 'FAILED', round(time.monotonic()-start,2), 'seconds', repr(exc))
+          PY
