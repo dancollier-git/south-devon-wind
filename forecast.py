@@ -115,19 +115,21 @@ def collect(location, kind, now):
               'forecast_days': 7, 'timezone': 'GMT'}
     if kind == 'wind':
         params['wind_speed_unit'] = 'kn'
+        params['models'] = 'gfs_global'
+        params['cell_selection'] = 'sea'
     else:
         params['cell_selection'] = 'sea'
     result = {'location': location, 'coordinates_requested': [lat, lon],
               'source': 'open-meteo', 'kind': kind, 'endpoint': endpoint,
-              'model_selection': 'best_match', 'units': fields,
+              'model_selection': 'gfs_global' if kind == 'wind' else 'best_match', 'units': fields,
               'retrieved_at': now.isoformat(), 'issue_time': None,
               'issue_time_basis': 'unavailable', 'stale_after_seconds': MAX_AGE,
               'status': 'error', 'rows': []}
     try:
-        candidates = [(endpoint, params, 'best_match')]
+        candidates = [(endpoint, params, result['model_selection'])]
         if kind == 'wind':
             # Independently hosted compatible Open-Meteo endpoint.
-            candidates.append(('https://weather.tk.gg/v1/forecast', params, 'best_match'))
+            candidates.append(('https://weather.tk.gg/v1/forecast', params, result['model_selection']))
         failures = []
         for candidate_url, candidate_params, model in candidates:
             try:
