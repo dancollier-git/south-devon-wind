@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import json
 import sys
-from forecast import ROOT, EXPECTED_SOURCES, fresh, utc, MAX_AGE
+from forecast import ROOT, EXPECTED_SOURCES, fresh, utc, MAX_AGE, UK
 
 
 def check(bundle, ratings, now):
@@ -14,7 +14,7 @@ def check(bundle, ratings, now):
     try:
         age = (now - utc(ratings['generated_at'])).total_seconds()
         return (bundle['retrieved_at'] == ratings['generated_at']
-                and all(s['retrieved_at'] == bundle['retrieved_at'] and fresh(s, now) for s in sources)
+                and all(fresh(s, now) and utc(s['retrieved_at']) <= utc(bundle['retrieved_at']) and utc(s['retrieved_at']).astimezone(UK).date() == utc(bundle['retrieved_at']).astimezone(UK).date() for s in sources)
                 and 0 <= age <= MAX_AGE
                 and set(ratings['locations']) == {'south_milton', 'bigbury'})
     except (KeyError, ValueError, TypeError):
