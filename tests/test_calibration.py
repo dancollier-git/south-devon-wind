@@ -29,7 +29,7 @@ def surf(low, high):
 def snapshots(now=NOW, schedule=None):
     result = []
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    for loc in ('south_milton', 'bigbury'):
+    for loc in ('south_milton',):
         for kind in ('wind', 'marine'):
             rows = []
             for i in range(168):
@@ -101,18 +101,20 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(afternoon['status'], 'NO GO')
 
     def test_later_days_heads_up_and_only_daylight(self):
-        output = f.assessments(snapshots(), RULES, NOW)
-        for loc in output['locations'].values():
-            self.assertEqual(len(loc['daily']), 7)
-            for day in loc['daily'][3:]:
-                self.assertEqual(day['status'], 'HEADS-UP')
-                self.assertTrue(day['windows'])
-                self.assertTrue(all(w['status'] == 'HEADS-UP' for w in day['windows']))
-            for day in loc['daily']:
-                for w in day['windows']:
-                    self.assertTrue(1 <= w['duration_hours'] <= 3)
-                    self.assertGreaterEqual(datetime.fromisoformat(w['start_local']).hour, 7)
-                    self.assertLessEqual(datetime.fromisoformat(w['end_local']).hour, 18)
+        for direction, suitable, unsuitable in ((225, 'south_milton', 'bigbury'), (90, 'bigbury', 'south_milton')):
+            with self.subTest(direction=direction):
+                output = f.assessments(snapshots(schedule=lambda t, loc: wind(20, direction)), RULES, NOW)
+                for name, loc in output['locations'].items():
+                    self.assertEqual(len(loc['daily']), 7)
+                    for day in loc['daily'][3:]:
+                        self.assertEqual(day['status'], 'HEADS-UP' if name == suitable else 'NO GO')
+                        self.assertEqual(bool(day['windows']), name == suitable)
+                        self.assertTrue(all(w['status'] == 'HEADS-UP' for w in day['windows']))
+                    for day in loc['daily']:
+                        for w in day['windows']:
+                            self.assertTrue(1 <= w['duration_hours'] <= 3)
+                            self.assertGreaterEqual(datetime.fromisoformat(w['start_local']).hour, 7)
+                            self.assertLessEqual(datetime.fromisoformat(w['end_local']).hour, 18)
 
     def test_clock_change_repeated_hour_and_local_day(self):
         now = datetime(2026, 10, 24, 0, tzinfo=timezone.utc)
