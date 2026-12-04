@@ -1,5 +1,63 @@
 {
   "schema_version": 1,
   "description": "Owner-reported wingfoiling and SUP sessions. Append only confirmed observations; keep unknown values null and distinguish subjective reports from instrument measurements.",
-  "sessions": []
+  "sessions": [
+    {
+      "id": "2026-11-29-south-milton-wingfoil-01",
+      "date_local": "2026-11-29",
+      "location": "south_milton",
+      "sport": "wingfoil",
+      "start_local": null,
+      "end_local": null,
+      "approximate_session_time_local": "14:30–15:00 GMT (approximate time on water, not duration)",
+      "gear": {
+        "wing_m2": 4.5,
+        "front_foil": null,
+        "board": null
+      },
+      "observations": {
+        "wind_direction": "SW (subjective)",
+        "wind_speed_knots": null,
+        "gusts": "A bit overpowered in gusts",
+        "swell": "Beautiful large swell running into beach; long flagged-wing foil rides from outside to inside on a single wave",
+        "breaking_surf_ft": null,
+        "tide": "Around low tide, owner estimate",
+        "reef": {
+          "reef_first_exposed_local": null,
+          "reef_recovered_local": null,
+          "reef_observation_precision": null
+        },
+        "tide_reference": null,
+        "gear_feedback": "4.5 m spot on; 4 m would have worked but recovery in lulls more annoying"
+      },
+      "rating_1_to_5": null,
+      "notes": "At South Milton at low tide, around half two or three. 4.5 was spot on, a bit overpowered in gusts. Would have got going on the four but more annoying in lulls if needing to recover. Really nice southwesterlies and beautiful large swell running into the beach, long foil surfing rides from outside to inside on a single wave without using the wing.",
+      "forecast_comparison": {
+        "archive": "archive/forecasts/2026-11-29.jsonl",
+        "retrieved_at": "2026-11-29T00:35:55.024848+00:00",
+        "hours": [
+          {
+            "valid_time": "2026-11-29T14:00:00+00:00",
+            "wind_knots": 9.7,
+            "gust_knots": 17.5,
+            "direction_degrees": 244,
+            "swell_height_m": 1,
+            "swell_period_seconds": 5.75,
+            "swell_direction_degrees": 221
+          },
+          {
+            "valid_time": "2026-11-29T15:00:00+00:00",
+            "wind_knots": 12.2,
+            "gust_knots": 22.2,
+            "direction_degrees": 252,
+            "swell_height_m": 1.16,
+            "swell_period_seconds": 5.55,
+            "swell_direction_degrees": 222
+          }
+        ]
+      },
+      "recorded_at": "2026-12-04T09:32:00Z",
+      "source": "owner_reported"
+    }
+  ]
 }
