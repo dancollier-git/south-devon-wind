@@ -102,6 +102,11 @@ jobs:
                               json.loads(Path('docs/assessments.json').read_text()), now)
           except (OSError, ValueError, TypeError, KeyError):
               healthy = False
+          try:
+              bundle = json.loads(Path('docs/forecast.json').read_text())
+              healthy = healthy and all(bundle['coastal'][k]['status']=='ok' for k in ('surf','tides')) and all(s.get('weather_status')=='ok' for s in bundle['snapshots'] if s['kind']=='wind')
+          except (KeyError, OSError, ValueError, TypeError):
+              healthy = False
           today = local_now.date()
           current = (healthy and stamps[0] is not None and stamps[0] == stamps[1]
                      and stamps[0].astimezone(london).date() == today)
@@ -118,6 +123,8 @@ jobs:
         id: forecast
         if: steps.daily_due.outputs.collect == 'true'
         continue-on-error: true
+        env:
+          TIDES_API_KEY: ${{ secrets.TIDES_API_KEY }}
         run: python forecast.py
       - name: Record observation or failure
         run: |
