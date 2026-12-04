@@ -1,0 +1,26 @@
+name: Bantham surf API probe
+on:
+  push:
+    branches: ['test/swell-otter']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import json, urllib.request, math
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          url = 'https://swellotter.com/api/v1/forecast/bantham?days=7&hourly=true&step=1'
+          with urllib.request.urlopen(url, timeout=40) as r:
+              d = json.load(r)
+          assert d['spot']['id'] == 'bantham'
+          assert d['timezone'] == 'Europe/London'
+          assert len(d['days']) == 7
+          assert d['days'][0]['date'] == datetime.now(ZoneInfo('Europe/London')).date().isoformat()
+          assert len(d['hourly']) >= 160
+          assert all(isinstance(x['surf_ft'], (int,float)) and math.isfinite(x['surf_ft']) and x['surf_ft'] >= 0 for x in d['hourly'])
+          print(json.dumps({'spot':d['spot'],'attribution':d['attribution'],'days':d['days'],'noon':[x for x in d['hourly'] if x['time'][11:16]=='12:00']}))
+          PY
