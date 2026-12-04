@@ -388,7 +388,11 @@ def session_windows(hours, location):
     return sorted(selected, key=lambda w: w['start_local'])
 
 
-def assessments(snapshots, config, now, tides=None):
+def assessments(snapshots, config, now, tides=None, surf=None):
+    from coastal import stamp
+    surf_index = {}
+    if surf and surf.get('status') == 'ok' and 0 <= (now - utc(surf['retrieved_at'])).total_seconds() < 86400:
+        surf_index = {stamp(row['time']).isoformat(): row['surf_ft'] for row in surf['rows'] if 'time' in row}
     output = {}
     today = now.astimezone(UK).date()
     for location in ('south_milton', 'bigbury'):
@@ -417,7 +421,9 @@ def assessments(snapshots, config, now, tides=None):
                 except (KeyError, TypeError, ValueError):
                     prediction = None
             tide = tide_context(valid, prediction)
-            rating = assess(wind, marine, config[location], now, location, tide=tide)
+            height = surf_index.get(t) if location == 'bigbury' else None
+            breaking = {'min_ft': height, 'max_ft': height, 'source': 'Swell Otter Bantham (modelled)'} if height is not None else None
+            rating = assess(wind, marine, config[location], now, location, tide=tide, breaking=breaking)
             rating['provisional_recommendation'] = rating['overall_recommendation']
             day = (local.date() - today).days + 1
             if day >= 4 and rating['status'] in ('WATCH', 'GO CANDIDATE', 'STRONG GO CANDIDATE', 'GO'):
@@ -432,6 +438,7 @@ def assessments(snapshots, config, now, tides=None):
                 'direction_degrees': wind['wind_direction_10m'] if wind else None,
                 'offshore_swell': {'height_m': marine['swell_wave_height'], 'period_seconds': marine['swell_wave_period'],
                                    'direction_degrees': marine['swell_wave_direction']} if marine else None,
+                'weather': {k: wind.get(k) for k in WEATHER} if wind else None,
                 'daylight_session_hour': daylight, **rating})
             if marine is None:
                 hours[-1]['cautions'].append('Offshore marine forecast unavailable')
@@ -505,7 +512,7 @@ def main():
     write_json(ROOT / 'docs/forecast.json', public)
     try:
         config = validate_rules(json.loads((ROOT / 'config/wingfoil.json').read_text()))
-        ratings = assessments(snapshots, config, now, tides={loc: coastal['tides'] for loc in ('south_milton', 'bigbury')} if coastal['tides']['status'] == 'ok' else None)
+        ratings = assessments(snapshots, config, now, tides={loc: coastal['tides'] for loc in ('south_milton', 'bigbury')} if coastal['tides']['status'] == 'ok' else None, surf=coastal['surf'])
     except Exception as exc:
         ratings = {'generated_at': now.isoformat(), 'status': 'error', 'error': str(exc), 'locations': {}}
     write_json(ROOT / 'docs/assessments.json', ratings)
