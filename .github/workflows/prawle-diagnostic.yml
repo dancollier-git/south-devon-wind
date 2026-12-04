@@ -1,0 +1,30 @@
+name: Prawle three-source diagnostic
+on: push
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import urllib.request, json, re
+          urls = {
+            'NCI': 'https://nci-prawlepoint.org.uk/scripts/wx-data.php',
+            'WeatherLink': 'https://www.weatherlink.com/embeddablePage/show/6b29557f4c8444639b1a4bc69be591e8/summary',
+            'Weather Underground': 'https://www.wunderground.com/dashboard/pws/IEASTPRA2',
+            'Ian': 'https://weather.ianmillard.com'
+          }
+          for name,url in urls.items():
+            print(name, flush=True)
+            try:
+              req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Accept':'*/*','Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=25) as r:
+                body=r.read(1000000).decode('utf-8','replace')
+                print(r.status,r.geturl(),r.headers.get('Date'),r.headers.get('Content-Type'))
+              if name=='NCI': print(body[:20000])
+              else:
+                print('scripts',re.findall(r'<script[^>]+src=["\x27]([^"\x27]+)',body)[:30])
+                print('wind context',re.findall(r'.{0,60}(?:windSpeed|wind_speed|wind speed|offline|IEASTPRA2|wspeed).{0,100}',body,re.I)[:20])
+            except Exception as e: print(type(e).__name__,str(e))
+          PY
