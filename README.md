@@ -2,6 +2,14 @@
 
 This section supersedes older collection instructions below. One shared South Milton wind/weather forecast and one offshore marine forecast serve both spots. Swell Otter Bantham supplies modelled surf and regional tide predictions; Tides.watch Devonport is the tide fallback, with no correction. Prawle observations run separately hourly. The 05:00 UK ChatGPT report reads published forecast.json and assessments.json only, with main repository fallback; no independent provider requests. Check per-source timestamps and coverage. Modelled surf is not observed surf; Bantham is not South Milton. Local launch checks remain necessary. GitHub scheduled runs target overnight recovery, subject to scheduling delays.
 
+## Pages publication recovery (4 December 2026)
+
+Both production workflows use `.github/actions/publish-pages/action.yml`. It grants the calling job read-only Actions artifact access, uploads a uniquely named artifact for each run attempt, waits up to six checks for artifact visibility, and retries Pages deployment once without repeating weather collection. It checks the public `latest.json` against the archived JSON; the forecast workflow separately verifies its forecast and assessment files. Publication failures remain visible as workflow failures.
+
+For a publication-only recovery, use **Actions → Republish archived weather JSON → Run workflow** on main. It uses the existing `wind-publication` concurrency group and does not contact any weather provider. The hourly observation schedule remains at :23 and the existing overnight forecast schedule is unchanged.
+
+The independent Cloudflare Worker `south-devon-wind-watchdog` checks public `latest.json` at :40 each hour and dispatches `observations.yml` only when the observation is older than 60 minutes, no collection is active or recently successful, and its persistent hourly dispatch claim succeeds. Its restricted GitHub token is a Cloudflare encrypted secret, never committed. Live dispatch and duplicate suppression were verified at 20:31–20:32 on 4 December 2026. [Pages recovery validation](https://github.com/dancollier-git/south-devon-wind/actions/runs/47420949397) subsequently verified all three published current JSON files against the archive. This is a bounded reliability improvement, not a guarantee against future platform outages.
+
 # South Devon wind
 
 Hourly NCI Prawle Point wind observations, recorded by GitHub Actions and published as JSON with GitHub Pages.
