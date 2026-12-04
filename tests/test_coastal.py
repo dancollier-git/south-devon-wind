@@ -23,11 +23,12 @@ class CoastalTests(unittest.TestCase):
     @patch.dict('os.environ',{'TIDES_API_KEY':'test'})
     @patch('coastal.get')
     def test_fallback(self,get):
-        get.side_effect=[TimeoutError(),{'extremes':[e for d in self.days for e in d['tides']]}]
+        get.side_effect=[TimeoutError(),{'extremes':[{'time':e['time'],'type':e['type'],'height':e['height_m']} for d in self.days for e in d['tides']]}]
         result=coastal.collect(self.now)
         self.assertEqual(result['surf']['status'],'error')
         self.assertEqual(result['tides']['status'],'ok')
         self.assertIn('Tides.watch',result['tides']['source'])
+        self.assertEqual(result['tides']['events'][0]['height_m'],2)
     @patch.dict('os.environ',{'TIDES_API_KEY':'test'})
     @patch('coastal.get',side_effect=TimeoutError)
     def test_both_fail(self,get):
