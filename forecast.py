@@ -467,11 +467,20 @@ def recover_sources(previous, now):
         key = (source.get('location'), source.get('kind'))
         if (key in EXPECTED_SOURCES and fresh(source, now)
                 and utc(source['retrieved_at']).astimezone(UK).date() == now.astimezone(UK).date()
-                and len(source.get('rows', [])) == 168
-                and (key[1] != 'wind' or source.get('weather_status') == 'ok')):
+                and len(source.get('rows', [])) == 168):
             retained[key] = source
-    return [retained[key] if key in retained else collect(*key, now)
-            for key in sorted(EXPECTED_SOURCES)]
+    result = []
+    for key in sorted(EXPECTED_SOURCES):
+        old = retained.get(key)
+        if old and (key[1] != 'wind' or old.get('weather_status') == 'ok'):
+            result.append(old)
+            continue
+        new = collect(*key, now)
+        if old and not fresh(new, now):
+            result.append({**old, 'recovery_error': new.get('error', 'Wind retry failed')})
+        else:
+            result.append(new)
+    return result
 
 
 def main():
