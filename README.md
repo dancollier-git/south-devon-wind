@@ -118,7 +118,7 @@ The NCI checker/recorder and their JSON formats remain unchanged.
   deduplicates station timestamps and excludes hindsight. No backfilled forecasts
   or automatic threshold adjustments. Zero samples produce null scores.
 
-Forecasts are unhealthy after three hours. Run `python forecast_health.py` to
+Daily forecasts are unhealthy after 26 hours. Run `python forecast_health.py` to
 recalculate freshness; clients must likewise compare `retrieved_at` and
 `generated_at` with their current clock. Static JSON cannot update itself if
 Actions stops. Provider model age is unknown, separately from retrieval age.
@@ -254,7 +254,7 @@ unreachable or old publication fails the workflow; published source failures
 are still checked separately. The check adds no weather/tide requests.
 
 The report should recalculate age from `forecast.json.retrieved_at` and
-`assessments.json.generated_at`. Older than three hours, future timestamps,
+`assessments.json.generated_at`. Older than 26 hours, future timestamps,
 source errors or mismatched generation times must be called out rather than
 presented as current. Retrieval freshness does not establish model-run age.
 Tides remain live report context as described in DAILY_REPORT.md.
