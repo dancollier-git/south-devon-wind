@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import json
 import math
+import re
+from datetime import timedelta
 from pathlib import Path
 import sys
 from urllib.request import Request, urlopen
@@ -69,6 +71,33 @@ def normalize(data, now=None, stale_after=600):
     return result
 
 
+SECONDARY = 'https://www.wunderground.com/dashboard/pws/IEASTPRA2'
+HEADERS = {'User-Agent': 'Mozilla/5.0', 'Accept': '*/*', 'Cache-Control': 'no-cache'}
+
+
+def secondary(now, stale_after):
+    with urlopen(Request(SECONDARY, headers=HEADERS), timeout=12) as response:
+        html = response.read(1000000).decode('utf-8', 'replace')
+    tag = re.search(r'<wind-widget-view\b[^>]*>', html)
+    stamp = re.search(r'data-now="([^"]+)"', html)
+    if not tag or not stamp:
+        raise ValueError('Secondary observation or timestamp missing')
+    attrs = dict(re.findall(r'([\w-]+)="([^"]*)"', tag.group()))
+    if attrs.get('data-status') != 'connected' or attrs.get('data-unit') != 'e':
+        raise ValueError('Secondary station disconnected or unknown units')
+    match = re.fullmatch(r'(\d+:\d+ [AP]M) GMT on (\w+ \d+, \d{4}) \(GMT\+0\)', stamp.group(1))
+    if not match:
+        raise ValueError('Secondary timestamp format unsupported')
+    observed = datetime.strptime(' '.join(match.groups()), '%I:%M %p %B %d, %Y').replace(tzinfo=timezone.utc)
+    result = normalize({'windunit':'mph','wspeed':attrs['data-wind-speed'],
+        'wlatest':attrs['data-wind-speed'],'wgust':attrs['data-wind-gust'],
+        'bearing':attrs['data-wind-dir'],'avgbearing':attrs['data-wind-dir'],
+        'obstime':observed.strftime('%a, %d %b %Y %H:%M:%S +0000')}, now, stale_after)
+    result.update(source=SECONDARY, averaging_period_minutes=None,
+                  latest_wind_speed_knots=None, average_direction_degrees=None)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, help='Parse saved JSON without a network request')
@@ -81,9 +110,8 @@ def main():
         if args.input:
             raw = args.input.read_bytes()
         else:
-            request = Request(FEED, headers={'User-Agent': 'PrawleWeatherPrototype/0.1',
-                                             'Accept': 'application/json'})
-            with urlopen(request, timeout=20) as response:
+            request = Request(FEED, headers=HEADERS)
+            with urlopen(request, timeout=12) as response:
                 raw = response.read(262145)
             if len(raw) > 262144:
                 raise ValueError('Unexpectedly large response')
@@ -91,6 +119,16 @@ def main():
         if not isinstance(data, dict):
             raise ValueError('Expected a JSON object')
         result = normalize(data, stale_after=args.stale_after)
+        if not args.input and (result['warnings'] or result['wind_speed_knots'] == 0):
+            try:
+                check = secondary(datetime.now(timezone.utc), args.stale_after)
+                result['secondary_check'] = check
+                if not check['warnings'] and check['stale'] is False and (result['warnings'] or check['wind_speed_knots'] > 0):
+                    result = {**check, 'primary_check': {k:v for k,v in result.items() if k != 'secondary_check'}, 'fallback_used': True}
+                elif result['wind_speed_knots'] == 0 and check['warnings']:
+                    result['warnings'].append('Zero wind not independently verified')
+            except Exception as exc:
+                result['warnings'].append('Secondary check failed: ' + str(exc))
         if args.save_raw:
             args.save_raw.write_bytes(raw)
         print(json.dumps(result, indent=2, allow_nan=False))
