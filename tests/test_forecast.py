@@ -145,3 +145,29 @@ class RetryAndHealthTests(unittest.TestCase):
         ratings = {'generated_at': (NOW - timedelta(minutes=10)).isoformat(),
                    'locations': {'south_milton': {}, 'bigbury': {}}}
         self.assertFalse(check(bundle, ratings, NOW))
+
+    def test_selective_recovery(self):
+        for good, bad in (('wind', 'marine'), ('marine', 'wind')):
+            with self.subTest(good=good):
+                retained = {'location': 'south_milton', 'kind': good, 'status': 'ok',
+                            'retrieved_at': NOW.isoformat(), 'rows': [{} for _ in range(168)]}
+                failed = {'location': 'south_milton', 'kind': bad, 'status': 'error'}
+                later = NOW + timedelta(hours=1)
+                with patch.object(f, 'collect', return_value=failed) as collect:
+                    result = f.recover_sources({'snapshots': [retained, failed]}, later)
+                    collect.assert_called_once_with('south_milton', bad, later)
+                    self.assertIn(retained, result)
+                with patch.object(f, 'collect', return_value=failed) as collect:
+                    f.recover_sources({'snapshots': [retained, failed]}, NOW + timedelta(days=1))
+                    self.assertEqual(collect.call_count, 2)
+
+    def test_recovered_bundle_health(self):
+        from forecast_health import check
+        later = NOW + timedelta(hours=1)
+        sources = [{'location': 'south_milton', 'kind': kind, 'status': 'ok',
+                    'retrieved_at': stamp.isoformat()} for kind, stamp in (('wind', NOW), ('marine', later))]
+        bundle = {'retrieved_at': later.isoformat(), 'snapshots': sources}
+        ratings = {'generated_at': later.isoformat(), 'locations': {'south_milton': {}, 'bigbury': {}}}
+        self.assertTrue(check(bundle, ratings, later))
+        sources[0]['retrieved_at'] = (NOW - timedelta(days=1)).isoformat()
+        self.assertFalse(check(bundle, ratings, later))
