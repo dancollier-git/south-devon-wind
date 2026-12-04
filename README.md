@@ -1,3 +1,7 @@
+# Current collection and reporting (December 2026)
+
+This section supersedes older collection instructions below. One shared South Milton wind/weather forecast and one offshore marine forecast serve both spots. Swell Otter Bantham supplies modelled surf and regional tide predictions; Tides.watch Devonport is the tide fallback, with no correction. Prawle observations run separately hourly. The 05:00 UK ChatGPT report reads published forecast.json and assessments.json only, with main repository fallback; no independent provider requests. Check per-source timestamps and coverage. Modelled surf is not observed surf; Bantham is not South Milton. Local launch checks remain necessary. GitHub scheduled runs target overnight recovery, subject to scheduling delays.
+
 # South Devon wind
 
 Hourly NCI Prawle Point wind observations, recorded by GitHub Actions and published as JSON with GitHub Pages.
