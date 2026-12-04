@@ -1,0 +1,74 @@
+name: Publish weather JSON to Pages
+description: Wait for artifact visibility, deploy with one bounded retry, and verify public JSON
+outputs:
+  page_url:
+    description: Published Pages URL
+    value: ${{ steps.retry.outputs.page_url || steps.deploy.outputs.page_url }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/configure-pages@v5
+    - uses: actions/upload-pages-artifact@v3
+      with:
+        path: docs
+        name: github-pages-${{ github.run_attempt }}
+    - name: Wait for Pages artifact to be visible
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        for attempt in {1..6}; do
+          if count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT_NAME" --jq '[.artifacts[] | select(.expired == false)] | length') && [[ "$count" == "1" ]]; then
+            echo "Pages artifact is visible in Actions API"
+            exit 0
+          fi
+          echo "Waiting for Pages artifact (attempt $attempt/6)"
+          if [[ "$attempt" != "6" ]]; then sleep 10; fi
+        done
+        echo "::error::Pages artifact not visible after bounded wait"
+        exit 1
+    - name: Deploy Pages
+      id: deploy
+      uses: actions/deploy-pages@v4
+      continue-on-error: true
+      with:
+        artifact_name: github-pages-${{ github.run_attempt }}
+        timeout: 120000
+    - name: Wait before retrying deployment
+      if: steps.deploy.outcome == 'failure'
+      shell: bash
+      run: sleep 15
+    - name: Retry Pages deployment once
+      id: retry
+      if: steps.deploy.outcome == 'failure'
+      uses: actions/deploy-pages@v4
+      with:
+        artifact_name: github-pages-${{ github.run_attempt }}
+        timeout: 120000
+    - name: Verify public observation matches archived JSON
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os, time
+        from pathlib import Path
+        from urllib.request import Request, urlopen
+
+        expected = json.loads(Path('docs/latest.json').read_text())
+        base = 'https://dancollier-git.github.io/south-devon-wind/latest.json'
+        for attempt in range(6):
+            try:
+                url = f"{base}?publication_check={os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-{attempt}"
+                with urlopen(Request(url, headers={'Cache-Control': 'no-cache', 'Accept': 'application/json', 'User-Agent': 'SouthDevonPublicationCheck/1.0'}), timeout=10) as response:
+                    actual = json.loads(response.read(2_000_001))
+                if actual != expected:
+                    raise ValueError('Published latest.json does not match archive')
+                print('Verified public latest.json matches archived observation')
+                break
+            except (OSError, ValueError) as exc:
+                print(f'Publication check {attempt+1}/6: {exc}')
+                if attempt == 5:
+                    raise
+                time.sleep(5)
+        PY
