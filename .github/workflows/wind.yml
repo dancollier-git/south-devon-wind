@@ -100,8 +100,14 @@ jobs:
                   stamp = None
               stamps.append(stamp)
 
+          from forecast_health import check
+          try:
+              healthy = check(json.loads(Path('docs/forecast.json').read_text()),
+                              json.loads(Path('docs/assessments.json').read_text()), now)
+          except (OSError, ValueError, TypeError, KeyError):
+              healthy = False
           today = local_now.date()
-          current = (stamps[0] is not None and stamps[0] == stamps[1]
+          current = (healthy and stamps[0] is not None and stamps[0] == stamps[1]
                      and stamps[0].astimezone(london).date() == today)
           # Any hourly run from 00:17 UK time can recover a missed collection.
           # Check against the actual local date even if GitHub delays the job.
