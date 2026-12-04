@@ -1,9 +1,8 @@
 name: Record and publish wind
 on:
   schedule:
-    - cron: '17 * * * *' # Forecast recovery check
-    - cron: '43 2 * * *' # Extra recovery before the UK report, including during BST
-    - cron: '30 3 * * *' # Final dedicated pre-report retry
+    - cron: '0 1,2,3,4 * * *' # UK 02:00, 03:00, 04:00 in either season; local gate below
+    - cron: '30 3,4 * * *' # UK 04:30 in either season; local gate below
   workflow_dispatch:
   issue_comment:
     types: [created]
@@ -113,7 +112,7 @@ jobs:
           # Any hourly run from 00:17 UK time can recover a missed collection.
           # Check against the actual local date even if GitHub delays the job.
           required = (os.environ['GITHUB_EVENT_NAME'] != 'schedule'
-                      or local_now.hour > 0 or local_now.minute >= 17)
+                      or (2 <= local_now.hour < 5))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print(f'collect={str(required and not current).lower()}', file=output)
               print(f'verify={str(required).lower()}', file=output)
