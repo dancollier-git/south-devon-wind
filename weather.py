@@ -6,7 +6,6 @@ from email.utils import parsedate_to_datetime
 import json
 import math
 import re
-from datetime import timedelta
 from pathlib import Path
 import sys
 from urllib.request import Request, urlopen
@@ -133,6 +132,15 @@ def main():
             args.save_raw.write_bytes(raw)
         print(json.dumps(result, indent=2, allow_nan=False))
     except Exception as exc:
+        if not args.input:
+            try:
+                check = secondary(datetime.now(timezone.utc), args.stale_after)
+                if not check['warnings'] and check['stale'] is False:
+                    check.update(fallback_used=True, primary_error=str(exc))
+                    print(json.dumps(check, indent=2, allow_nan=False))
+                    return 0
+            except Exception:
+                pass
         print(json.dumps({'source': FEED, 'error': str(exc), 'stale': None,
                           'warnings': ['No usable reading; freshness unknown']}))
         return 1
