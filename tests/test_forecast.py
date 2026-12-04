@@ -106,7 +106,7 @@ class ForecastTests(unittest.TestCase):
             def failure(loc, kind, now):
                 with patch.object(f, 'request_json', side_effect=ValueError('offline failure')):
                     return original(loc, kind, now)
-            with patch.object(f, 'ROOT', root), patch.object(f, 'collect', side_effect=failure):
+            with patch.object(f, 'ROOT', root), patch.object(f, 'collect', side_effect=failure), patch('coastal.get', side_effect=TimeoutError):
                 self.assertEqual(f.main(), 1)
                 self.assertEqual(f.main(), 1)
             lines = next((root / 'archive/forecasts').glob('*.jsonl')).read_text().splitlines()
@@ -150,7 +150,7 @@ class RetryAndHealthTests(unittest.TestCase):
         for good, bad in (('wind', 'marine'), ('marine', 'wind')):
             with self.subTest(good=good):
                 retained = {'location': 'south_milton', 'kind': good, 'status': 'ok',
-                            'retrieved_at': NOW.isoformat(), 'rows': [{} for _ in range(168)]}
+                            'retrieved_at': NOW.isoformat(), 'rows': [{} for _ in range(168)], 'weather_status': 'ok'}
                 failed = {'location': 'south_milton', 'kind': bad, 'status': 'error'}
                 later = NOW + timedelta(hours=1)
                 with patch.object(f, 'collect', return_value=failed) as collect:
@@ -160,6 +160,21 @@ class RetryAndHealthTests(unittest.TestCase):
                 with patch.object(f, 'collect', return_value=failed) as collect:
                     f.recover_sources({'snapshots': [retained, failed]}, NOW + timedelta(days=1))
                     self.assertEqual(collect.call_count, 2)
+
+    def test_missing_weather_retries_without_losing_wind(self):
+        later = NOW + timedelta(hours=1)
+        wind = {'location':'south_milton','kind':'wind','status':'ok','retrieved_at':NOW.isoformat(),'rows':[{} for _ in range(168)],'weather_status':'unavailable'}
+        marine = {**wind,'kind':'marine'}
+        with patch.object(f,'collect',return_value={'status':'error','error':'timeout'}) as collect:
+            result = f.recover_sources({'snapshots':[wind,marine]},later)
+            collect.assert_called_once_with('south_milton','wind',later)
+            kept = next(s for s in result if s['kind']=='wind')
+            self.assertEqual(kept['rows'],wind['rows'])
+            self.assertEqual(kept['retrieved_at'],wind['retrieved_at'])
+            self.assertEqual(kept['recovery_error'],'timeout')
+        updated = {**wind,'weather_status':'ok','retrieved_at':later.isoformat()}
+        with patch.object(f,'collect',return_value=updated):
+            self.assertIn(updated,f.recover_sources({'snapshots':[wind,marine]},later))
 
     def test_recovered_bundle_health(self):
         from forecast_health import check

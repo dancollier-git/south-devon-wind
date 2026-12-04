@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent
 LOCATIONS = {'south_milton': (50.263, -3.862), 'bigbury': (50.279, -3.884),
              'prawle': (50.202, -3.721)}
 WIND = {'wind_speed_10m': 'kn', 'wind_gusts_10m': 'kn', 'wind_direction_10m': '°'}
+WEATHER = {'temperature_2m': '°C', 'cloud_cover': '%', 'precipitation_probability': '%',
+           'precipitation': 'mm', 'weather_code': 'wmo code'}
 MARINE = {'wave_height': 'm', 'swell_wave_height': 'm',
           'swell_wave_period': 's', 'swell_wave_direction': '°'}
 MAX_AGE = 26 * 3600  # Daily forecast snapshots; next daily run replaces them
@@ -97,7 +99,7 @@ def normalize(data, fields, now):
             raise ValueError(f'Unaligned {field}')
         for value in values:
             if (isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value) or value < 0
+                    or not math.isfinite(value) or (value < 0 and field != 'temperature_2m')
                     or ('direction' in field and value > 360)):
                 raise ValueError(f'Missing or invalid {field}')
     return [{'valid_time': stamp.isoformat(), **{f: hourly[f][i] for f in fields}}
@@ -109,7 +111,7 @@ def collect(location, kind, now):
     fields = WIND if kind == 'wind' else MARINE
     endpoint = ('https://api.open-meteo.com/v1/forecast' if kind == 'wind'
                 else 'https://marine-api.open-meteo.com/v1/marine')
-    params = {'latitude': lat, 'longitude': lon, 'hourly': ','.join(fields),
+    params = {'latitude': lat, 'longitude': lon, 'hourly': ','.join({**fields, **WEATHER} if kind == 'wind' else fields),
               'forecast_days': 7, 'timezone': 'GMT'}
     if kind == 'wind':
         params['wind_speed_unit'] = 'kn'
@@ -131,6 +133,15 @@ def collect(location, kind, now):
             try:
                 data = request_json(candidate_url + '?' + urlencode(candidate_params))
                 rows = normalize(data, fields, now)
+                if kind == 'wind':
+                    try:
+                        weather = normalize(data, WEATHER, now)
+                        for row, extra in zip(rows, weather):
+                            row.update(extra)
+                        result['weather_status'] = 'ok'
+                        result['weather_units'] = WEATHER
+                    except (KeyError, ValueError, TypeError):
+                        result['weather_status'] = 'unavailable'
                 result['raw'] = data
                 result['rows'] = rows
                 result['coordinates_returned'] = [data['latitude'], data['longitude']]
@@ -377,7 +388,11 @@ def session_windows(hours, location):
     return sorted(selected, key=lambda w: w['start_local'])
 
 
-def assessments(snapshots, config, now, tides=None):
+def assessments(snapshots, config, now, tides=None, surf=None):
+    from coastal import stamp
+    surf_index = {}
+    if surf and surf.get('status') == 'ok' and 0 <= (now - utc(surf['retrieved_at'])).total_seconds() < 86400:
+        surf_index = {stamp(row['time']).isoformat(): row['surf_ft'] for row in surf['rows'] if 'time' in row}
     output = {}
     today = now.astimezone(UK).date()
     for location in ('south_milton', 'bigbury'):
@@ -406,7 +421,9 @@ def assessments(snapshots, config, now, tides=None):
                 except (KeyError, TypeError, ValueError):
                     prediction = None
             tide = tide_context(valid, prediction)
-            rating = assess(wind, marine, config[location], now, location, tide=tide)
+            height = surf_index.get(t) if location == 'bigbury' else None
+            breaking = {'min_ft': height, 'max_ft': height, 'source': 'Swell Otter Bantham (modelled)'} if height is not None else None
+            rating = assess(wind, marine, config[location], now, location, tide=tide, breaking=breaking)
             rating['provisional_recommendation'] = rating['overall_recommendation']
             day = (local.date() - today).days + 1
             if day >= 4 and rating['status'] in ('WATCH', 'GO CANDIDATE', 'STRONG GO CANDIDATE', 'GO'):
@@ -421,6 +438,7 @@ def assessments(snapshots, config, now, tides=None):
                 'direction_degrees': wind['wind_direction_10m'] if wind else None,
                 'offshore_swell': {'height_m': marine['swell_wave_height'], 'period_seconds': marine['swell_wave_period'],
                                    'direction_degrees': marine['swell_wave_direction']} if marine else None,
+                'weather': {k: wind.get(k) for k in WEATHER} if wind else None,
                 'daylight_session_hour': daylight, **rating})
             if marine is None:
                 hours[-1]['cautions'].append('Offshore marine forecast unavailable')
@@ -458,8 +476,18 @@ def recover_sources(previous, now):
                 and utc(source['retrieved_at']).astimezone(UK).date() == now.astimezone(UK).date()
                 and len(source.get('rows', [])) == 168):
             retained[key] = source
-    return [retained[key] if key in retained else collect(*key, now)
-            for key in sorted(EXPECTED_SOURCES)]
+    result = []
+    for key in sorted(EXPECTED_SOURCES):
+        old = retained.get(key)
+        if old and (key[1] != 'wind' or old.get('weather_status') == 'ok'):
+            result.append(old)
+            continue
+        new = collect(*key, now)
+        if old and not fresh(new, now):
+            result.append({**old, 'recovery_error': new.get('error', 'Wind retry failed')})
+        else:
+            result.append(new)
+    return result
 
 
 def main():
@@ -469,11 +497,13 @@ def main():
     except (OSError, ValueError):
         previous = {}
     snapshots = recover_sources(previous, now)
+    from coastal import collect as collect_coastal
+    coastal = collect_coastal(now, previous.get('coastal'))
     bundle = {'schema_version': 1, 'retrieved_at': now.isoformat(),
               'attribution': 'Weather data by Open-Meteo and model providers; CC BY 4.0. Normalized and assessed by South Devon Wind.',
               'licence': 'https://creativecommons.org/licenses/by/4.0/',
               'source_documentation': ['https://open-meteo.com/en/docs', 'https://open-meteo.com/en/docs/marine-weather-api'],
-              'snapshots': snapshots}
+              'snapshots': snapshots, 'coastal': coastal}
     archive = ROOT / 'archive' / 'forecasts' / f'{now:%Y-%m-%d}.jsonl'
     archive.parent.mkdir(parents=True, exist_ok=True)
     with archive.open('a') as stream:
@@ -482,7 +512,7 @@ def main():
     write_json(ROOT / 'docs/forecast.json', public)
     try:
         config = validate_rules(json.loads((ROOT / 'config/wingfoil.json').read_text()))
-        ratings = assessments(snapshots, config, now)
+        ratings = assessments(snapshots, config, now, tides={loc: coastal['tides'] for loc in ('south_milton', 'bigbury')} if coastal['tides']['status'] == 'ok' else None, surf=coastal['surf'])
     except Exception as exc:
         ratings = {'generated_at': now.isoformat(), 'status': 'error', 'error': str(exc), 'locations': {}}
     write_json(ROOT / 'docs/assessments.json', ratings)
@@ -491,7 +521,7 @@ def main():
     failures = [s for s in snapshots if not fresh(s, datetime.now(timezone.utc))]
     print(json.dumps({'source_failures': [{k: s[k] for k in ('location', 'kind', 'error') if k in s}
                                          for s in failures], 'assessment_error': ratings.get('error')}))
-    return 1 if failures or ratings.get('error') else 0
+    return 1 if failures or ratings.get('error') or any(v['status'] != 'ok' for v in coastal.values()) or any(s['kind']=='wind' and s.get('weather_status')!='ok' for s in snapshots) else 0
 
 
 if __name__ == '__main__':

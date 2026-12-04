@@ -1,9 +1,8 @@
 name: Record and publish wind
 on:
   schedule:
-    - cron: '17 * * * *' # Forecast recovery check
-    - cron: '43 2 * * *' # Extra recovery before the UK report, including during BST
-    - cron: '30 3 * * *' # Final dedicated pre-report retry
+    - cron: '0 1,2,3,4 * * *' # UK 02:00, 03:00, 04:00; local gate below
+    - cron: '30 3,4 * * *' # UK 04:30 in either season; local gate below
   workflow_dispatch:
   issue_comment:
     types: [created]
@@ -102,13 +101,18 @@ jobs:
                               json.loads(Path('docs/assessments.json').read_text()), now)
           except (OSError, ValueError, TypeError, KeyError):
               healthy = False
+          try:
+              bundle = json.loads(Path('docs/forecast.json').read_text())
+              healthy = healthy and all(bundle['coastal'][k]['status']=='ok' for k in ('surf','tides')) and all(s.get('weather_status')=='ok' for s in bundle['snapshots'] if s['kind']=='wind')
+          except (KeyError, OSError, ValueError, TypeError):
+              healthy = False
           today = local_now.date()
           current = (healthy and stamps[0] is not None and stamps[0] == stamps[1]
                      and stamps[0].astimezone(london).date() == today)
           # Any hourly run from 00:17 UK time can recover a missed collection.
           # Check against the actual local date even if GitHub delays the job.
           required = (os.environ['GITHUB_EVENT_NAME'] != 'schedule'
-                      or local_now.hour > 0 or local_now.minute >= 17)
+                      or (2 <= local_now.hour < 5 and not (local_now.hour == 3 and json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()).get('schedule','').startswith('30'))))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print(f'collect={str(required and not current).lower()}', file=output)
               print(f'verify={str(required).lower()}', file=output)
@@ -118,14 +122,16 @@ jobs:
         id: forecast
         if: steps.daily_due.outputs.collect == 'true'
         continue-on-error: true
+        env:
+          TIDES_API_KEY: ${{ secrets.TIDES_API_KEY }}
         run: python forecast.py
-      - name: Record observation or failure
+      - name: Archive forecast results
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add docs/forecast.json docs/assessments.json docs/accuracy.json archive/forecasts
           if ! git diff --cached --quiet; then
-            git commit -m 'Archive Prawle observations and South Devon forecasts'
+            git commit -m 'Archive South Devon forecasts'
             git push
           fi
       - uses: actions/configure-pages@v5
@@ -149,9 +155,7 @@ jobs:
           python - <<'PY'
           import json, os
           from pathlib import Path
-          data = json.loads(Path('docs/latest.json').read_text())
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              summary.write('## Prawle Point source check\n\n```json\n' + json.dumps(data, indent=2) + '\n```\n')
               forecasts = json.loads(Path('docs/forecast.json').read_text())
               summary.write('## Forecast source checks\n\n')
               for source in forecasts['snapshots']:
