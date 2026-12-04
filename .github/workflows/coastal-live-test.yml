@@ -1,0 +1,52 @@
+name: Coastal live integration
+on:
+  push:
+    branches: ['feat/tide-collection']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check real providers without publishing
+        env:
+          TIDES_API_KEY: ${{ secrets.TIDES_API_KEY }}
+        run: |
+          python - <<'PY'
+          import coastal, forecast, json
+          from datetime import datetime, timezone
+          from unittest.mock import patch
+          now=datetime.now(timezone.utc)
+          real=coastal.get
+          for key in sorted(forecast.EXPECTED_SOURCES):
+              s=forecast.collect(*key,now)
+              print(key,s['status'],len(s['rows']),s.get('weather_status'))
+              assert s['status']=='ok' and len(s['rows'])==168
+              if key[1]=='wind': assert s.get('weather_status')=='ok'
+          raw=real(coastal.SURF)
+          print('Swell Otter schema:',list(raw),list(raw['days'][0]),list(raw['hourly'][0]))
+          print('First day tide schema:',json.dumps(raw['days'][0].get('tides')))
+          with patch('coastal.get',return_value=raw):
+              primary=coastal.collect(now)
+          print('Primary statuses:',[(k,v['status'],v.get('source'),v.get('error')) for k,v in primary.items()])
+          def forced(url,headers=None):
+              if url==coastal.SURF: raise TimeoutError('simulated primary outage')
+              d=real(url,headers)
+              print('Fallback schema:',list(d))
+              for k,v in d.items():
+                  if isinstance(v,list) and v: print(k,json.dumps(v[0])[:1000])
+              return d
+          with patch('coastal.get',side_effect=forced):
+              fallback=coastal.collect(now)
+          print('Fallback statuses:',[(k,v['status'],v.get('source'),v.get('fallback_error')) for k,v in fallback.items()])
+          assert primary['surf']['status']=='ok'
+          assert primary['tides']['status']=='ok'
+          assert fallback['surf']['status']=='error'
+          assert fallback['tides']['status']=='ok'
+          PY
