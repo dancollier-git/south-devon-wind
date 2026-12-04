@@ -1,0 +1,30 @@
+name: Historical wind model experiment
+on:
+  push:
+    branches: ['test/historical-wind-models']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retrieve archived model runs
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.parse, json
+          for model in ['gfs_global','ukmo_uk_deterministic_2km']:
+              for cell in ['land','sea']:
+                  p=dict(latitude=50.263,longitude=-3.862,models=model,cell_selection=cell,run='2026-11-29T00:00',hourly='wind_speed_10m,wind_gusts_10m,wind_direction_10m',wind_speed_unit='kn',timezone='GMT')
+                  url='https://single-runs-api.open-meteo.com/v1/forecast?'+urllib.parse.urlencode(p)
+                  print(model,cell,flush=True)
+                  try:
+                      with urllib.request.urlopen(url,timeout=60) as r: d=json.load(r)
+                      print('grid',d.get('latitude'),d.get('longitude'))
+                      h=d['hourly']
+                      for i,t in enumerate(h['time']):
+                          if t.startswith('2026-11-29T') and 12<=int(t[11:13])<=16:
+                              print(t, {k:v[i] for k,v in h.items() if k!='time'})
+                  except Exception as e:
+                      print(str(e))
+                      if hasattr(e,'read'): print(e.read().decode())
+          PY
