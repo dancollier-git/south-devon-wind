@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent
 LOCATIONS = {'south_milton': (50.263, -3.862), 'bigbury': (50.279, -3.884),
              'prawle': (50.202, -3.721)}
 WIND = {'wind_speed_10m': 'kn', 'wind_gusts_10m': 'kn', 'wind_direction_10m': '°'}
+WEATHER = {'temperature_2m': '°C', 'cloud_cover': '%', 'precipitation_probability': '%',
+           'precipitation': 'mm', 'weather_code': 'wmo code'}
 MARINE = {'wave_height': 'm', 'swell_wave_height': 'm',
           'swell_wave_period': 's', 'swell_wave_direction': '°'}
 MAX_AGE = 26 * 3600  # Daily forecast snapshots; next daily run replaces them
@@ -97,7 +99,7 @@ def normalize(data, fields, now):
             raise ValueError(f'Unaligned {field}')
         for value in values:
             if (isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value) or value < 0
+                    or not math.isfinite(value) or (value < 0 and field != 'temperature_2m')
                     or ('direction' in field and value > 360)):
                 raise ValueError(f'Missing or invalid {field}')
     return [{'valid_time': stamp.isoformat(), **{f: hourly[f][i] for f in fields}}
@@ -109,7 +111,7 @@ def collect(location, kind, now):
     fields = WIND if kind == 'wind' else MARINE
     endpoint = ('https://api.open-meteo.com/v1/forecast' if kind == 'wind'
                 else 'https://marine-api.open-meteo.com/v1/marine')
-    params = {'latitude': lat, 'longitude': lon, 'hourly': ','.join(fields),
+    params = {'latitude': lat, 'longitude': lon, 'hourly': ','.join({**fields, **WEATHER} if kind == 'wind' else fields),
               'forecast_days': 7, 'timezone': 'GMT'}
     if kind == 'wind':
         params['wind_speed_unit'] = 'kn'
@@ -131,6 +133,15 @@ def collect(location, kind, now):
             try:
                 data = request_json(candidate_url + '?' + urlencode(candidate_params))
                 rows = normalize(data, fields, now)
+                if kind == 'wind':
+                    try:
+                        weather = normalize(data, WEATHER, now)
+                        for row, extra in zip(rows, weather):
+                            row.update(extra)
+                        result['weather_status'] = 'ok'
+                        result['weather_units'] = WEATHER
+                    except (KeyError, ValueError, TypeError):
+                        result['weather_status'] = 'unavailable'
                 result['raw'] = data
                 result['rows'] = rows
                 result['coordinates_returned'] = [data['latitude'], data['longitude']]
