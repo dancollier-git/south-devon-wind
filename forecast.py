@@ -449,9 +449,26 @@ def write_json(path, data):
     temp.replace(path)
 
 
+def recover_sources(previous, now):
+    """Keep successful same-local-day sources, with original retrieval timestamps."""
+    retained = {}
+    for source in previous.get('snapshots', []):
+        key = (source.get('location'), source.get('kind'))
+        if (key in EXPECTED_SOURCES and fresh(source, now)
+                and utc(source['retrieved_at']).astimezone(UK).date() == now.astimezone(UK).date()
+                and len(source.get('rows', [])) == 168):
+            retained[key] = source
+    return [retained[key] if key in retained else collect(*key, now)
+            for key in sorted(EXPECTED_SOURCES)]
+
+
 def main():
     now = datetime.now(timezone.utc)
-    snapshots = [collect('south_milton', kind, now) for kind in ('wind', 'marine')]
+    try:
+        previous = json.loads((ROOT / 'docs/forecast.json').read_text())
+    except (OSError, ValueError):
+        previous = {}
+    snapshots = recover_sources(previous, now)
     bundle = {'schema_version': 1, 'retrieved_at': now.isoformat(),
               'attribution': 'Weather data by Open-Meteo and model providers; CC BY 4.0. Normalized and assessed by South Devon Wind.',
               'licence': 'https://creativecommons.org/licenses/by/4.0/',
