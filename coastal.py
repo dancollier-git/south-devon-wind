@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 UK = ZoneInfo('Europe/London')
 SURF = 'https://swellotter.com/api/v1/forecast/bantham?days=7&hourly=true&step=1'
 def get(url, headers=None):
-    with urlopen(Request(url, headers=headers or {}), timeout=30) as response:
+    with urlopen(Request(url, headers={'User-Agent':'south-devon-wind-test', **(headers or {})}), timeout=30) as response:
         return json.load(response)
 def stamp(value):
     t = datetime.fromisoformat(value.replace('Z','+00:00'))
@@ -48,5 +48,5 @@ def collect(now, previous=None):
             events=d.get('extremes',d.get('tides',[]))
             out['tides']=tides(events,'Tides.watch Devonport (regional proxy)',now,d.get('attribution'))
         except Exception as exc:
-            out['tides']['fallback_error']=type(exc).__name__
+            out['tides']['fallback_error']=type(exc).__name__ + (f' HTTP {exc.code}' if hasattr(exc, 'code') else '')
     return out
