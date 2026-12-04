@@ -2,12 +2,11 @@
 from datetime import datetime, timezone
 import json
 import sys
-from forecast import ROOT, LOCATIONS, fresh, utc, MAX_AGE
+from forecast import ROOT, EXPECTED_SOURCES, fresh, utc, MAX_AGE
 
 
 def check(bundle, ratings, now):
-    expected = {(loc, kind) for loc in LOCATIONS for kind in ('wind', 'marine')
-                if loc != 'prawle' or kind == 'wind'}
+    expected = EXPECTED_SOURCES
     sources = bundle.get('snapshots', [])
     seen = {(s.get('location'), s.get('kind')) for s in sources}
     if seen != expected or len(sources) != len(expected):
