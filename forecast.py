@@ -467,7 +467,8 @@ def recover_sources(previous, now):
         key = (source.get('location'), source.get('kind'))
         if (key in EXPECTED_SOURCES and fresh(source, now)
                 and utc(source['retrieved_at']).astimezone(UK).date() == now.astimezone(UK).date()
-                and len(source.get('rows', [])) == 168):
+                and len(source.get('rows', [])) == 168
+                and (key[1] != 'wind' or source.get('weather_status') == 'ok')):
             retained[key] = source
     return [retained[key] if key in retained else collect(*key, now)
             for key in sorted(EXPECTED_SOURCES)]
@@ -480,11 +481,13 @@ def main():
     except (OSError, ValueError):
         previous = {}
     snapshots = recover_sources(previous, now)
+    from coastal import collect as collect_coastal
+    coastal = collect_coastal(now, previous.get('coastal'))
     bundle = {'schema_version': 1, 'retrieved_at': now.isoformat(),
               'attribution': 'Weather data by Open-Meteo and model providers; CC BY 4.0. Normalized and assessed by South Devon Wind.',
               'licence': 'https://creativecommons.org/licenses/by/4.0/',
               'source_documentation': ['https://open-meteo.com/en/docs', 'https://open-meteo.com/en/docs/marine-weather-api'],
-              'snapshots': snapshots}
+              'snapshots': snapshots, 'coastal': coastal}
     archive = ROOT / 'archive' / 'forecasts' / f'{now:%Y-%m-%d}.jsonl'
     archive.parent.mkdir(parents=True, exist_ok=True)
     with archive.open('a') as stream:
@@ -493,7 +496,7 @@ def main():
     write_json(ROOT / 'docs/forecast.json', public)
     try:
         config = validate_rules(json.loads((ROOT / 'config/wingfoil.json').read_text()))
-        ratings = assessments(snapshots, config, now)
+        ratings = assessments(snapshots, config, now, tides={loc: coastal['tides'] for loc in ('south_milton', 'bigbury')} if coastal['tides']['status'] == 'ok' else None)
     except Exception as exc:
         ratings = {'generated_at': now.isoformat(), 'status': 'error', 'error': str(exc), 'locations': {}}
     write_json(ROOT / 'docs/assessments.json', ratings)
@@ -502,7 +505,7 @@ def main():
     failures = [s for s in snapshots if not fresh(s, datetime.now(timezone.utc))]
     print(json.dumps({'source_failures': [{k: s[k] for k in ('location', 'kind', 'error') if k in s}
                                          for s in failures], 'assessment_error': ratings.get('error')}))
-    return 1 if failures or ratings.get('error') else 0
+    return 1 if failures or ratings.get('error') or any(v['status'] != 'ok' for v in coastal.values()) or any(s['kind']=='wind' and s.get('weather_status')!='ok' for s in snapshots) else 0
 
 
 if __name__ == '__main__':
