@@ -5,7 +5,7 @@ import math
 from forecast import utc
 
 
-def report(root, now):
+def report(root, now, forecast_location='prawle'):
     observations = {}
     path = root / 'docs/history.json'
     for obs in json.loads(path.read_text()) if path.exists() else []:
@@ -25,7 +25,7 @@ def report(root, now):
         for line in path.read_text().splitlines():
             bundle = json.loads(line)
             for s in bundle['snapshots']:
-                if s['location'] == 'prawle' and s['kind'] == 'wind' and s['status'] == 'ok':
+                if s['location'] == forecast_location and s['kind'] == 'wind' and s['status'] == 'ok':
                     snapshots.append((utc(s['retrieved_at']), {utc(r['valid_time']): r for r in s['rows']}))
     snapshots.sort(key=lambda s: s[0], reverse=True)
     metrics = []
@@ -50,8 +50,14 @@ def report(root, now):
                         'mae_knots': sum(map(abs, errors)) / count if count else None,
                         'rmse_knots': math.sqrt(sum(e * e for e in errors) / count) if count else None,
                         'mean_retrieval_lead_hours': sum(actual_leads) / count if count else None})
-    return {'generated_at': now.isoformat(), 'location': 'prawle', 'source': 'open-meteo',
+    return {'generated_at': now.isoformat(), 'location': 'prawle', 'forecast_location': forecast_location, 'source': 'open-meteo',
             'lead_basis': 'retrieval, not model issue time', 'error_sign': 'forecast minus observed',
             'matching': 'nearest forecast hour within 30 minutes; one latest eligible snapshot per observation per band',
             'limitations': 'Elevated station; sparse hourly samples; not beach calibration. No automatic threshold changes.',
             'metrics': metrics}
+
+
+def shared_report(root, now):
+    legacy = report(root, now, 'prawle')
+    current = report(root, now, 'south_milton')
+    return {**current, 'legacy_prawle_forecast': legacy}

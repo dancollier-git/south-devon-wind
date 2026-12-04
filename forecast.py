@@ -19,6 +19,7 @@ WIND = {'wind_speed_10m': 'kn', 'wind_gusts_10m': 'kn', 'wind_direction_10m': 'Â
 MARINE = {'wave_height': 'm', 'swell_wave_height': 'm',
           'swell_wave_period': 's', 'swell_wave_direction': 'Â°'}
 MAX_AGE = 26 * 3600  # Daily forecast snapshots; next daily run replaces them
+EXPECTED_SOURCES = {('south_milton', 'wind'), ('south_milton', 'marine')}
 
 
 def utc(value):
@@ -123,9 +124,8 @@ def collect(location, kind, now):
     try:
         candidates = [(endpoint, params, 'best_match')]
         if kind == 'wind':
-            # Alternative Open-Meteo model endpoint; not an independent provider.
-            # It cannot recover from a host-wide api.open-meteo.com TLS outage.
-            candidates.append(('https://api.open-meteo.com/v1/ecmwf', params, 'ecmwf_ifs'))
+            # Independently hosted compatible Open-Meteo endpoint.
+            candidates.append(('https://weather.tk.gg/v1/forecast', params, 'best_match'))
         failures = []
         for candidate_url, candidate_params, model in candidates:
             try:
@@ -383,7 +383,7 @@ def assessments(snapshots, config, now, tides=None):
     for location in ('south_milton', 'bigbury'):
         indexed = {}
         for s in snapshots:
-            if s['location'] == location and fresh(s, now):
+            if s['location'] == 'south_milton' and fresh(s, now):
                 indexed[s['kind']] = {r['valid_time']: r for r in s['rows']}
         # UTC iteration keeps both repeated UK clock-change hours distinct.
         start = datetime.combine(today, datetime.min.time(), UK).astimezone(timezone.utc)
@@ -449,10 +449,26 @@ def write_json(path, data):
     temp.replace(path)
 
 
+def recover_sources(previous, now):
+    """Keep successful same-local-day sources, with original retrieval timestamps."""
+    retained = {}
+    for source in previous.get('snapshots', []):
+        key = (source.get('location'), source.get('kind'))
+        if (key in EXPECTED_SOURCES and fresh(source, now)
+                and utc(source['retrieved_at']).astimezone(UK).date() == now.astimezone(UK).date()
+                and len(source.get('rows', [])) == 168):
+            retained[key] = source
+    return [retained[key] if key in retained else collect(*key, now)
+            for key in sorted(EXPECTED_SOURCES)]
+
+
 def main():
     now = datetime.now(timezone.utc)
-    snapshots = [collect(loc, kind, now) for loc in LOCATIONS
-                 for kind in ('wind', 'marine') if loc != 'prawle' or kind == 'wind']
+    try:
+        previous = json.loads((ROOT / 'docs/forecast.json').read_text())
+    except (OSError, ValueError):
+        previous = {}
+    snapshots = recover_sources(previous, now)
     bundle = {'schema_version': 1, 'retrieved_at': now.isoformat(),
               'attribution': 'Weather data by Open-Meteo and model providers; CC BY 4.0. Normalized and assessed by South Devon Wind.',
               'licence': 'https://creativecommons.org/licenses/by/4.0/',
@@ -470,8 +486,8 @@ def main():
     except Exception as exc:
         ratings = {'generated_at': now.isoformat(), 'status': 'error', 'error': str(exc), 'locations': {}}
     write_json(ROOT / 'docs/assessments.json', ratings)
-    from accuracy import report
-    write_json(ROOT / 'docs/accuracy.json', report(ROOT, now))
+    from accuracy import shared_report
+    write_json(ROOT / 'docs/accuracy.json', shared_report(ROOT, now))
     failures = [s for s in snapshots if not fresh(s, datetime.now(timezone.utc))]
     print(json.dumps({'source_failures': [{k: s[k] for k in ('location', 'kind', 'error') if k in s}
                                          for s in failures], 'assessment_error': ratings.get('error')}))

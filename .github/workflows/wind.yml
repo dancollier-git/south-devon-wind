@@ -1,7 +1,7 @@
 name: Record and publish wind
 on:
   schedule:
-    - cron: '17 * * * *' # Prawle observation hourly
+    - cron: '17 * * * *' # Forecast recovery check
     - cron: '43 2 * * *' # Extra recovery before the UK report, including during BST
     - cron: '30 3 * * *' # Final dedicated pre-report retry
   workflow_dispatch:
@@ -71,10 +71,6 @@ jobs:
           python-version: '3.12'
       - name: Offline tests
         run: python -m unittest discover -s tests -v
-      - name: Fetch one NCI reading
-        id: reading
-        continue-on-error: true
-        run: python record.py
       - name: Check whether today's daily forecast is missing
         id: daily_due
         shell: bash
@@ -100,8 +96,14 @@ jobs:
                   stamp = None
               stamps.append(stamp)
 
+          from forecast_health import check
+          try:
+              healthy = check(json.loads(Path('docs/forecast.json').read_text()),
+                              json.loads(Path('docs/assessments.json').read_text()), now)
+          except (OSError, ValueError, TypeError, KeyError):
+              healthy = False
           today = local_now.date()
-          current = (stamps[0] is not None and stamps[0] == stamps[1]
+          current = (healthy and stamps[0] is not None and stamps[0] == stamps[1]
                      and stamps[0].astimezone(london).date() == today)
           # Any hourly run from 00:17 UK time can recover a missed collection.
           # Check against the actual local date even if GitHub delays the job.
@@ -119,10 +121,9 @@ jobs:
         run: python forecast.py
       - name: Record observation or failure
         run: |
-          test -f docs/latest.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add docs/latest.json docs/history.json docs/forecast.json docs/assessments.json docs/accuracy.json archive/forecasts
+          git add docs/forecast.json docs/assessments.json docs/accuracy.json archive/forecasts
           if ! git diff --cached --quiet; then
             git commit -m 'Archive Prawle observations and South Devon forecasts'
             git push
@@ -144,7 +145,6 @@ jobs:
           FORECAST_REQUIRED: ${{ steps.daily_due.outputs.verify }}
           PUBLICATION_OUTCOME: ${{ steps.publication.outcome }}
           FORECAST_OUTCOME: ${{ steps.forecast.outcome }}
-          READING_OUTCOME: ${{ steps.reading.outcome }}
         run: |
           python - <<'PY'
           import json, os
@@ -162,4 +162,3 @@ jobs:
             test "$FORECAST_OUTCOME" = success || test "$FORECAST_OUTCOME" = skipped
             python forecast_health.py
           fi
-          test "$READING_OUTCOME" = success
