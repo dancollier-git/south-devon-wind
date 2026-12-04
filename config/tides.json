@@ -1,0 +1,9 @@
+{
+  "station": "Devonport",
+  "latitude": 50.368389,
+  "longitude": -4.18525,
+  "low_offset_minutes": 0,
+  "high_offset_minutes": 0,
+  "reference_label": "Plymouth Devonport",
+  "offset_status": "uncalibrated; no correction applied"
+}
