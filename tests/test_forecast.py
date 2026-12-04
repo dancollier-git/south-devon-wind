@@ -54,7 +54,7 @@ class ForecastTests(unittest.TestCase):
             snapshot = f.collect('south_milton', 'wind', NOW)
         self.assertEqual(snapshot['status'], 'ok')
         self.assertTrue(snapshot['fallback_used'])
-        self.assertEqual(snapshot['model_selection'], 'best_match')
+        self.assertEqual(snapshot['model_selection'], 'gfs_global')
         self.assertIn('https://weather.tk.gg/v1/forecast', get.call_args_list[1].args[0])
         self.assertIn('https://api.open-meteo.com/v1/forecast', get.call_args_list[0].args[0])
         self.assertEqual(len(snapshot['rows']), 168)
