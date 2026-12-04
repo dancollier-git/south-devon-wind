@@ -7,9 +7,13 @@ permissions: {}
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    environment:
+      name: github-pages
     permissions:
       contents: write
+      pages: write
+      id-token: write
     concurrency:
       group: wind-publication
       cancel-in-progress: false
@@ -33,6 +37,11 @@ jobs:
             git commit -m 'Archive Prawle observation'
             git push
           fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - uses: actions/deploy-pages@v4
       - name: Check observation health
         if: steps.reading.outcome != 'success'
         run: exit 1
