@@ -1,7 +1,7 @@
 name: Isolated regression tests
 on:
   push:
-    branches: ['fix/shared-forecast-recovery']
+    branches: ['fix/shared-forecast-recovery', 'feat/tide-collection']
   pull_request:
 permissions:
   contents: read
