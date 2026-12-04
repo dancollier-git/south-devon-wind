@@ -1,7 +1,7 @@
 name: Record Prawle observations
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
   issue_comment:
     types: [created]
