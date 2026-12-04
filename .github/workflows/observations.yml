@@ -3,9 +3,12 @@ on:
   schedule:
     - cron: '7 * * * *'
   workflow_dispatch:
+  issue_comment:
+    types: [created]
 permissions: {}
 jobs:
   record:
+    if: github.event_name != 'issue_comment' || (github.event.issue.number == 1 && !github.event.issue.pull_request && github.event.comment.body == '/wind' && github.event.comment.user.login == 'dancollier-git' && github.repository_owner == 'dancollier-git')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -28,6 +31,25 @@ jobs:
         id: reading
         continue-on-error: true
         run: python record.py
+      - name: Verify both production sources on demand
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from urllib.request import Request, urlopen
+          import weather
+          try:
+              with urlopen(Request(weather.FEED, headers=weather.HEADERS), timeout=12) as response:
+                  print('Primary:', json.dumps(weather.normalize(json.load(response))))
+          except Exception as exc:
+              print('Primary error:', exc)
+          try:
+              print('Secondary:', json.dumps(weather.secondary(datetime.now(timezone.utc), 600)))
+          except Exception as exc:
+              print('Secondary error:', exc)
+          PY
       - name: Archive observation
         run: |
           git config user.name 'github-actions[bot]'
