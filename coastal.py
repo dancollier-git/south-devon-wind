@@ -13,7 +13,9 @@ def stamp(value):
     t = datetime.fromisoformat(value.replace('Z','+00:00'))
     return (t if t.tzinfo else t.replace(tzinfo=UK)).astimezone(timezone.utc)
 def tides(events, source, now, attribution):
-    rows = sorted([{'time':stamp(e['time']).isoformat(),'type':e['type'],'height_m':e.get('height_m')} for e in events],key=lambda e:e['time'])
+    rows = sorted([{'time':stamp(e['time']).isoformat(),'type':e['type'],'height_m':e.get('height_m', e.get('height'))} for e in events],key=lambda e:e['time'])
+    if any(isinstance(e['height_m'], bool) or not isinstance(e['height_m'], (int,float)) or not math.isfinite(e['height_m']) for e in rows):
+        raise ValueError('Invalid tide height')
     if len(rows)<24 or any(e['type'] not in ('high','low') for e in rows) or any(a['type']==b['type'] or a['time']>=b['time'] for a,b in zip(rows,rows[1:])):
         raise ValueError('Incomplete tide events')
     today=now.astimezone(UK).date()
