@@ -51,6 +51,7 @@ jobs:
     if: needs.authorize.outputs.allowed == 'true'
     permissions:
       contents: write
+      actions: read
       pages: write
       id-token: write
     concurrency:
@@ -134,13 +135,9 @@ jobs:
             git commit -m 'Archive South Devon forecasts'
             git push
           fi
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
       - name: Deploy JSON to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: ./.github/actions/publish-pages
       - name: Verify published forecast JSON
         id: publication
         if: steps.daily_due.outputs.verify == 'true'
