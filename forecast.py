@@ -124,8 +124,7 @@ def collect(location, kind, now):
     try:
         candidates = [(endpoint, params, 'best_match')]
         if kind == 'wind':
-            # Alternative Open-Meteo model endpoint; not an independent provider.
-            # It cannot recover from a host-wide api.open-meteo.com TLS outage.
+            # Independently hosted compatible Open-Meteo endpoint.
             candidates.append(('https://weather.tk.gg/v1/forecast', params, 'best_match'))
         failures = []
         for candidate_url, candidate_params, model in candidates:
@@ -470,8 +469,8 @@ def main():
     except Exception as exc:
         ratings = {'generated_at': now.isoformat(), 'status': 'error', 'error': str(exc), 'locations': {}}
     write_json(ROOT / 'docs/assessments.json', ratings)
-    from accuracy import report
-    write_json(ROOT / 'docs/accuracy.json', report(ROOT, now))
+    from accuracy import shared_report
+    write_json(ROOT / 'docs/accuracy.json', shared_report(ROOT, now))
     failures = [s for s in snapshots if not fresh(s, datetime.now(timezone.utc))]
     print(json.dumps({'source_failures': [{k: s[k] for k in ('location', 'kind', 'error') if k in s}
                                          for s in failures], 'assessment_error': ratings.get('error')}))
