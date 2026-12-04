@@ -54,8 +54,9 @@ class ForecastTests(unittest.TestCase):
             snapshot = f.collect('south_milton', 'wind', NOW)
         self.assertEqual(snapshot['status'], 'ok')
         self.assertTrue(snapshot['fallback_used'])
-        self.assertEqual(snapshot['model_selection'], 'ecmwf_ifs')
-        self.assertIn('/v1/ecmwf', get.call_args_list[1].args[0])
+        self.assertEqual(snapshot['model_selection'], 'best_match')
+        self.assertIn('https://weather.tk.gg/v1/forecast', get.call_args_list[1].args[0])
+        self.assertIn('https://api.open-meteo.com/v1/forecast', get.call_args_list[0].args[0])
         self.assertEqual(len(snapshot['rows']), 168)
 
     def test_network_failure_categories(self):
@@ -111,7 +112,8 @@ class ForecastTests(unittest.TestCase):
             lines = next((root / 'archive/forecasts').glob('*.jsonl')).read_text().splitlines()
             self.assertEqual(len(lines), 2)
             public = json.loads((root / 'docs/forecast.json').read_text())
-            self.assertEqual(len(public['snapshots']), 5)
+            self.assertEqual(len(public['snapshots']), 2)
+            self.assertEqual({(s['location'], s['kind']) for s in public['snapshots']}, {('south_milton', 'wind'), ('south_milton', 'marine')})
             self.assertTrue(all(s['status'] == 'error' for s in public['snapshots']))
 
 
@@ -127,8 +129,7 @@ class RetryAndHealthTests(unittest.TestCase):
     def test_read_time_health_rejects_stopped_and_partial_collection(self):
         from forecast_health import check
         sources = [{'location': loc, 'kind': kind, 'status': 'ok', 'retrieved_at': NOW.isoformat()}
-                   for loc in f.LOCATIONS for kind in ('wind', 'marine')
-                   if loc != 'prawle' or kind == 'wind']
+                   for loc in ('south_milton',) for kind in ('wind', 'marine')]
         ratings = {'generated_at': NOW.isoformat(), 'locations': {'south_milton': {}, 'bigbury': {}}}
         self.assertTrue(check({'snapshots': sources, 'retrieved_at': NOW.isoformat()}, ratings, NOW))
         self.assertTrue(check({'snapshots': sources, 'retrieved_at': NOW.isoformat()}, ratings, NOW + timedelta(hours=4)))
@@ -139,8 +140,7 @@ class RetryAndHealthTests(unittest.TestCase):
     def test_read_time_health_rejects_mixed_generations(self):
         from forecast_health import check
         sources = [{'location': loc, 'kind': kind, 'status': 'ok', 'retrieved_at': NOW.isoformat()}
-                   for loc in f.LOCATIONS for kind in ('wind', 'marine')
-                   if loc != 'prawle' or kind == 'wind']
+                   for loc in ('south_milton',) for kind in ('wind', 'marine')]
         bundle = {'retrieved_at': NOW.isoformat(), 'snapshots': sources}
         ratings = {'generated_at': (NOW - timedelta(minutes=10)).isoformat(),
                    'locations': {'south_milton': {}, 'bigbury': {}}}
