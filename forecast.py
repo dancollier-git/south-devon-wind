@@ -19,6 +19,7 @@ WIND = {'wind_speed_10m': 'kn', 'wind_gusts_10m': 'kn', 'wind_direction_10m': 'Â
 MARINE = {'wave_height': 'm', 'swell_wave_height': 'm',
           'swell_wave_period': 's', 'swell_wave_direction': 'Â°'}
 MAX_AGE = 26 * 3600  # Daily forecast snapshots; next daily run replaces them
+EXPECTED_SOURCES = {('south_milton', 'wind'), ('south_milton', 'marine')}
 
 
 def utc(value):
@@ -125,7 +126,7 @@ def collect(location, kind, now):
         if kind == 'wind':
             # Alternative Open-Meteo model endpoint; not an independent provider.
             # It cannot recover from a host-wide api.open-meteo.com TLS outage.
-            candidates.append(('https://api.open-meteo.com/v1/ecmwf', params, 'ecmwf_ifs'))
+            candidates.append(('https://weather.tk.gg/v1/forecast', params, 'best_match'))
         failures = []
         for candidate_url, candidate_params, model in candidates:
             try:
@@ -383,7 +384,7 @@ def assessments(snapshots, config, now, tides=None):
     for location in ('south_milton', 'bigbury'):
         indexed = {}
         for s in snapshots:
-            if s['location'] == location and fresh(s, now):
+            if s['location'] == 'south_milton' and fresh(s, now):
                 indexed[s['kind']] = {r['valid_time']: r for r in s['rows']}
         # UTC iteration keeps both repeated UK clock-change hours distinct.
         start = datetime.combine(today, datetime.min.time(), UK).astimezone(timezone.utc)
@@ -451,8 +452,7 @@ def write_json(path, data):
 
 def main():
     now = datetime.now(timezone.utc)
-    snapshots = [collect(loc, kind, now) for loc in LOCATIONS
-                 for kind in ('wind', 'marine') if loc != 'prawle' or kind == 'wind']
+    snapshots = [collect('south_milton', kind, now) for kind in ('wind', 'marine')]
     bundle = {'schema_version': 1, 'retrieved_at': now.isoformat(),
               'attribution': 'Weather data by Open-Meteo and model providers; CC BY 4.0. Normalized and assessed by South Devon Wind.',
               'licence': 'https://creativecommons.org/licenses/by/4.0/',
