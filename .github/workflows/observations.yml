@@ -15,6 +15,7 @@ jobs:
       name: github-pages
     permissions:
       contents: write
+      actions: read
       pages: write
       id-token: write
     concurrency:
@@ -59,11 +60,8 @@ jobs:
             git commit -m 'Archive Prawle observation'
             git push
           fi
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
-      - uses: actions/deploy-pages@v4
+      - name: Deploy and verify archived JSON
+        uses: ./.github/actions/publish-pages
       - name: Check observation health
         if: steps.reading.outcome != 'success'
         run: exit 1
