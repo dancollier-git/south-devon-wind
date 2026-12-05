@@ -12,6 +12,13 @@ class AlertTests(unittest.TestCase):
         self.assertFalse(self.reading(wind_speed_knots=19.9)['wind_alert'])
         self.assertFalse(self.reading(wind_speed_knots=10, gust_knots=25)['wind_alert'])
 
+    def test_zero_is_unverified(self):
+        reading = self.reading(wind_speed_knots=0)
+        self.assertEqual(reading['status'], 'unverified')
+        self.assertFalse(reading['wind_alert'])
+        self.assertTrue(reading['quality_flags'])
+        self.assertEqual(self.reading(wind_speed_knots=0, stale=True)['status'], 'warning')
+
     def test_unusable_reading_cannot_alert(self):
         for changes in [{'stale': True}, {'stale': None}, {'warnings': ['Sensor contact lost']},
                         {'error': 'HTTP 403'}, {'wind_speed_knots': None}]:
@@ -36,14 +43,15 @@ class RecordingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with patch.object(record, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()):
-                for payload, code in [(fresh, 0), (failed, 1)]:
+                for payload, code in [(fresh, 0), ({**fresh, 'wind_speed_knots': 0}, 0), (failed, 1)]:
                     response = subprocess.CompletedProcess([], code, json.dumps(payload), '')
                     with patch.object(record.subprocess, 'run', return_value=response) as run:
                         self.assertEqual(record.main(), code)
                         run.assert_called_once()
             latest = json.loads((root/'docs/latest.json').read_text())
             history = json.loads((root/'docs/history.json').read_text())
-            self.assertEqual(len(history), 2)
+            self.assertEqual(len(history), 3)
+            self.assertEqual(history[1]['status'], 'unverified')
             self.assertTrue(history[0]['wind_alert'])
             self.assertEqual(latest['error'], failed['error'])
             self.assertFalse(latest['wind_alert'])
