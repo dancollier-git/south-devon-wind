@@ -339,3 +339,7 @@ On **19 October 2026**, the archived early-morning Open-Meteo Prawle forecast an
 - Prawle is an elevated coastal observation point; any eventual model-to-Prawle calibration is **not automatically** a model-to-South-Milton or model-to-Bigbury calibration. Validate against owner-confirmed on-water and beach conditions separately before using it for spot recommendations.
 - Preserve raw source records and archived forecast snapshots. Keep hypotheses and descriptive analysis separate from operational thresholds. Propose numerical corrections only after adequate representative data and explicit owner review; do not implement corrections or change collector/reporting behaviour as part of this documentation update.
 
+
+### Prawle observation quality (5 December 2026)
+
+Weather Underground dashboard fallback retired after repeated HTTP 403 responses. NCI is the sole observation source pending an authorised independent replacement. Fresh otherwise-valid zero sustained wind is archived with `status: unverified`, `quality_flags` explaining the lack of independent confirmation, and `wind_alert: false`. This is a successful collection, not a verified calm reading; exclude it from calibration and alerts. Genuine feed errors, stale readings and sensor warnings remain failures. Historical observations are unchanged.
