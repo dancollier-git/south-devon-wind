@@ -20,6 +20,15 @@ def payload(fields=f.WIND):
 
 
 class ForecastTests(unittest.TestCase):
+    def test_pressure_trend_boundaries(self):
+        self.assertIsNone(f.pressure_trend(None))
+        self.assertEqual(f.pressure_trend(0), 'steady')
+        for value, suffix in ((0.1, '_slowly'), (1.5, '_slowly'),
+                              (1.6, ''), (3.5, ''), (3.6, '_quickly'),
+                              (6.0, '_quickly'), (6.1, '_very_rapidly')):
+            self.assertEqual(f.pressure_trend(value), 'rising' + suffix)
+            self.assertEqual(f.pressure_trend(-value), 'falling' + suffix)
+
     def test_optional_pressure_and_tendency(self):
         p = payload({**f.WIND, **f.WEATHER, 'pressure_msl': 'hPa'})
         p['hourly']['pressure_msl'] = [1010 - i * 0.5 for i in range(168)]
@@ -30,6 +39,8 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(s['weather_status'], 'ok')
         self.assertIsNone(s['rows'][2]['pressure_tendency_3h'])
         self.assertEqual(s['rows'][3]['pressure_tendency_3h'], -1.5)
+        self.assertEqual(s['rows'][3]['pressure_trend'], 'falling_slowly')
+        self.assertIsNone(s['rows'][2]['pressure_trend'])
         p['hourly']['pressure_msl'][0] = None
         with patch.object(f, 'request_json', return_value=p):
             s = f.collect('south_milton', 'wind', NOW)
