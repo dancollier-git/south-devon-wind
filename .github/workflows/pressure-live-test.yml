@@ -1,0 +1,29 @@
+name: Live GFS pressure test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/pressure-live-test.yml'
+permissions:
+  contents: read
+jobs:
+  pressure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test production collector without publishing
+        run: |
+          python -m unittest discover -s tests -p test_forecast.py -v
+          python - <<'PY'
+          from datetime import datetime, timezone
+          import forecast
+          import json
+          s = forecast.collect('south_milton', 'wind', datetime.now(timezone.utc))
+          print(json.dumps({k:s.get(k) for k in ('status','weather_status','pressure_status','model_selection','coordinates_returned','error')}, indent=2))
+          print(json.dumps([{k:r.get(k) for k in ('valid_time','pressure_msl','pressure_tendency_3h')} for r in s['rows'][:24]], indent=2))
+          assert s['status'] == 'ok' and s['pressure_status'] == 'ok'
+          PY
