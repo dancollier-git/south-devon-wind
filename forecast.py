@@ -106,12 +106,32 @@ def normalize(data, fields, now):
             for i, stamp in enumerate(stamps)]
 
 
+def add_pressure(data, rows):
+    """Optional hourly MSL pressure and exact three-hour modelled change."""
+    hourly = data.get('hourly', {})
+    values = hourly.get('pressure_msl')
+    if (data.get('hourly_units', {}).get('pressure_msl') != 'hPa'
+            or not isinstance(values, list) or len(values) != len(rows)):
+        values = [None] * len(rows)
+    clean = [v if not isinstance(v, bool) and isinstance(v, (int, float))
+             and math.isfinite(v) and v > 0 else None for v in values]
+    for i, row in enumerate(rows):
+        value = clean[i]
+        previous = clean[i - 3] if i >= 3 else None
+        row['pressure_msl'] = value
+        row['pressure_tendency_3h'] = (
+            round(value - previous, 2) if value is not None and previous is not None
+            else None)
+    return 'ok' if all(v is not None for v in clean) else (
+        'partial' if any(v is not None for v in clean) else 'unavailable')
+
+
 def collect(location, kind, now):
     lat, lon = LOCATIONS[location]
     fields = WIND if kind == 'wind' else MARINE
     endpoint = ('https://api.open-meteo.com/v1/forecast' if kind == 'wind'
                 else 'https://marine-api.open-meteo.com/v1/marine')
-    params = {'latitude': lat, 'longitude': lon, 'hourly': ','.join({**fields, **WEATHER} if kind == 'wind' else fields),
+    params = {'latitude': lat, 'longitude': lon, 'hourly': ','.join({**fields, **WEATHER, 'pressure_msl': 'hPa'} if kind == 'wind' else fields),
               'forecast_days': 7, 'timezone': 'GMT'}
     if kind == 'wind':
         params['wind_speed_unit'] = 'kn'
@@ -144,6 +164,9 @@ def collect(location, kind, now):
                         result['weather_units'] = WEATHER
                     except (KeyError, ValueError, TypeError):
                         result['weather_status'] = 'unavailable'
+                if kind == 'wind':
+                    result['pressure_status'] = add_pressure(data, rows)
+                    result['pressure_units'] = {'pressure_msl': 'hPa', 'pressure_tendency_3h': 'hPa'}
                 result['raw'] = data
                 result['rows'] = rows
                 result['coordinates_returned'] = [data['latitude'], data['longitude']]
