@@ -49,16 +49,30 @@ export async function checkForecast(env, scheduledTime, now = Date.now(), reques
   const root = "https://api.github.com/repos/dancollier-git/south-devon-wind";
   // Read main rather than dispatching collection for a Pages-only outage.
   const read = async name => {
-    const res = await request(root+"/contents/docs/"+name+"?ref=main",{headers:{...headers,Accept:"application/vnd.github.raw+json"}});
+    const url = root+"/contents/docs/"+name+"?ref=main";
+    const rawHeaders = {...headers,Accept:"application/vnd.github.raw+json"};
+    let res = await request(url,{headers:rawHeaders});
+    // The existing fine-grained token only needs Actions write. Public archive
+    // reads must also work if GitHub denies Contents access to that token.
+    if (res.status === 403 || res.status === 404) {
+      const {Authorization, ...publicHeaders} = rawHeaders;
+      res = await request(url,{headers:publicHeaders});
+    }
+    if (res.status === 404) return null;
     if (!res.ok) throw new Error("Forecast archive HTTP "+res.status);
     return res.json();
   };
   const [f,a] = await Promise.all([read("forecast.json"),read("assessments.json")]);
-  const stamp = Date.parse(f.retrieved_at);
-  const fresh = t => Number.isFinite(Date.parse(t)) && Date.parse(t)<=now && now-Date.parse(t)<86400000;
-  if (fresh(f.retrieved_at) && day(stamp)===day(now) && stamp===Date.parse(a.generated_at) &&
-      Array.isArray(f.snapshots) && f.snapshots.length>0 && f.snapshots.every(s=>s.status==="ok" && fresh(s.retrieved_at) && (s.kind!=="wind" || s.weather_status==="ok")) &&
-      ["surf","tides"].every(k=>f.coastal?.[k]?.status==="ok" && fresh(f.coastal[k].retrieved_at))) return "forecast fresh";
+  const stamp = Date.parse(f?.retrieved_at);
+  const fresh = t => typeof t === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(t) && Number.isFinite(Date.parse(t)) && Date.parse(t)<=now && now-Date.parse(t)<86400000;
+  const sameCollectionDay = t => fresh(t) && Date.parse(t)<=stamp && day(Date.parse(t))===day(stamp);
+  const sources = f?.snapshots;
+  const expected = ["marine", "wind"];
+  if (fresh(f?.retrieved_at) && day(stamp)===day(now) && fresh(a?.generated_at) && stamp===Date.parse(a.generated_at) &&
+      Object.keys(a?.locations ?? {}).sort().join(",")==="bigbury,south_milton" &&
+      Array.isArray(sources) && sources.length===2 && expected.every(kind=>sources.some(s=>s?.kind===kind && s.location==="south_milton")) &&
+      sources.every(s=>s.status==="ok" && sameCollectionDay(s.retrieved_at) && (s.kind!=="wind" || s.weather_status==="ok")) &&
+      ["surf","tides"].every(k=>f.coastal?.[k]?.status==="ok" && sameCollectionDay(f.coastal[k].retrieved_at))) return "forecast fresh";
   const api = root+"/actions/workflows/wind.yml";
   const runs = await request(api+"/runs?branch=main&per_page=100",{headers});
   if (!runs.ok) throw new Error("Forecast runs HTTP "+runs.status);
@@ -80,4 +94,5 @@ export default {
     ctx.waitUntil(checkForecast(env, controller.scheduledTime).then(result => console.info("Forecast watchdog:", result)));
   }
 };
+
 
