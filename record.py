@@ -11,7 +11,9 @@ def classify(reading):
     valid = (not reading.get('error') and reading.get('stale') is False
              and not reading.get('warnings')
              and isinstance(reading.get('wind_speed_knots'), (int, float)))
-    reading['status'] = 'ok' if valid else 'warning'
+    reading['status'] = ('unverified' if reading['wind_speed_knots'] == 0 else 'ok') if valid else 'warning'
+    if reading['status'] == 'unverified':
+        reading['quality_flags'] = ['Zero wind not independently verified']
     reading['wind_alert'] = bool(valid and reading['wind_speed_knots'] >= 20)
     return reading
 
@@ -41,7 +43,7 @@ def main():
         temp.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
         temp.replace(path)
     print(json.dumps(reading, indent=2))
-    return 0 if reading['status'] == 'ok' else 1
+    return 0 if reading['status'] in ('ok', 'unverified') else 1
 
 
 if __name__ == '__main__':
