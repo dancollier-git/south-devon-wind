@@ -10,6 +10,12 @@ For a publication-only recovery, use **Actions → Republish archived weather JS
 
 The independent Cloudflare Worker `south-devon-wind-watchdog` checks public `latest.json` at :40 each hour and dispatches `observations.yml` only when the observation is older than 60 minutes, no collection is active or recently successful, and its persistent hourly dispatch claim succeeds. Its restricted GitHub token is a Cloudflare encrypted secret, never committed. Live dispatch and duplicate suppression were verified at 20:31–20:32 on 4 December 2026. [Pages recovery validation](https://github.com/dancollier-git/south-devon-wind/actions/runs/47420949397) subsequently verified all three published current JSON files against the archive. This is a bounded reliability improvement, not a guarantee against future platform outages.
 
+## Two-path watchdog deployment (5 December 2026)
+
+Cloudflare Worker `south-devon-wind-watchdog` now checks both Prawle observations and the daily forecast independently at :40 each hour. Forecast recovery begins at 02:00 Europe/London; it reads the archived main-branch JSON to avoid unnecessary collection for a Pages-only access problem, validates today's matching forecast/assessment timestamps and expected healthy sources, and dispatches `wind.yml` if recovery is due. Observation and forecast dispatches use separate atomic hourly claims in the existing D1 database. Both checks are awaited and log their results independently. The encrypted GitHub token, database binding, cron and existing GitHub schedules were preserved.
+
+Fourteen offline tests passed, including recovery, restricted-token compatibility and duplicate protection. Cloudflare production version 2054c2c4 returned `Wind watchdog: fresh` and `Forecast watchdog: forecast fresh` at 07:45 GMT. Today's [successful forecast recovery run](https://github.com/dancollier-git/south-devon-wind/actions/runs/47489821720) produced matching public JSON at 06:37 GMT; wind, offshore swell, surf and tide sources were healthy. The public wind snapshot confirms the agreed GFS Global sea-grid configuration; offshore marine waves remain best_match. A forecast-recovery dispatch from the deployed Worker was not forced while the forecast was fresh; the stale-forecast branch was verified offline.
+
 # South Devon wind
 
 Hourly NCI Prawle Point wind observations, recorded by GitHub Actions and published as JSON with GitHub Pages.
