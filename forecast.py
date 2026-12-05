@@ -106,6 +106,19 @@ def normalize(data, fields, now):
             for i, stamp in enumerate(stamps)]
 
 
+def pressure_trend(change):
+    """Marine pressure tendency terminology, using tenths of hPa per 3h."""
+    if change is None:
+        return None
+    magnitude = abs(round(change, 1))
+    if magnitude == 0:
+        return 'steady'
+    direction = 'rising' if change > 0 else 'falling'
+    suffix = ('_very_rapidly' if magnitude > 6 else '_quickly' if magnitude > 3.5
+              else '' if magnitude > 1.5 else '_slowly')
+    return direction + suffix
+
+
 def add_pressure(data, rows):
     """Optional hourly MSL pressure and exact three-hour modelled change."""
     hourly = data.get('hourly', {})
@@ -122,6 +135,7 @@ def add_pressure(data, rows):
         row['pressure_tendency_3h'] = (
             round(value - previous, 2) if value is not None and previous is not None
             else None)
+        row['pressure_trend'] = pressure_trend(row['pressure_tendency_3h'])
     return 'ok' if all(v is not None for v in clean) else (
         'partial' if any(v is not None for v in clean) else 'unavailable')
 
