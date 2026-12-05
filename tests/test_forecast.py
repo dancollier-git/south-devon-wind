@@ -20,6 +20,29 @@ def payload(fields=f.WIND):
 
 
 class ForecastTests(unittest.TestCase):
+    def test_optional_pressure_and_tendency(self):
+        p = payload({**f.WIND, **f.WEATHER, 'pressure_msl': 'hPa'})
+        p['hourly']['pressure_msl'] = [1010 - i * 0.5 for i in range(168)]
+        with patch.object(f, 'request_json', return_value=p) as get:
+            s = f.collect('south_milton', 'wind', NOW)
+        self.assertIn('pressure_msl', get.call_args.args[0])
+        self.assertEqual(s['pressure_status'], 'ok')
+        self.assertEqual(s['weather_status'], 'ok')
+        self.assertIsNone(s['rows'][2]['pressure_tendency_3h'])
+        self.assertEqual(s['rows'][3]['pressure_tendency_3h'], -1.5)
+        p['hourly']['pressure_msl'][0] = None
+        with patch.object(f, 'request_json', return_value=p):
+            s = f.collect('south_milton', 'wind', NOW)
+        self.assertEqual(s['pressure_status'], 'partial')
+        self.assertIsNone(s['rows'][3]['pressure_tendency_3h'])
+        self.assertEqual(s['rows'][4]['pressure_tendency_3h'], -1.5)
+        del p['hourly']['pressure_msl']
+        with patch.object(f, 'request_json', return_value=p):
+            s = f.collect('south_milton', 'wind', NOW)
+        self.assertEqual(s['status'], 'ok')
+        self.assertEqual(s['weather_status'], 'ok')
+        self.assertEqual(s['pressure_status'], 'unavailable')
+
     def test_normalization_and_rejections(self):
         good = payload()
         rows = f.normalize(good, f.WIND, NOW)
