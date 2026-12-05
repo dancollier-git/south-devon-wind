@@ -90,8 +90,19 @@ export async function checkForecast(env, scheduledTime, now = Date.now(), reques
 export default {
   async fetch() { return new Response("Scheduled watchdog; no HTTP trigger.", { status: 404 }); },
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(check(env, controller.scheduledTime).then(result => console.info("Wind watchdog:", result)));
-    ctx.waitUntil(checkForecast(env, controller.scheduledTime).then(result => console.info("Forecast watchdog:", result)));
+    const report = async (label, run) => {
+      try {
+        console.info(label + ":", await run());
+      } catch (error) {
+        console.error(label + ":", error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+    };
+    const results = await Promise.allSettled([
+      report("Wind watchdog", () => check(env, controller.scheduledTime)),
+      report("Forecast watchdog", () => checkForecast(env, controller.scheduledTime))
+    ]);
+    if (results.some(result => result.status === "rejected")) throw new Error("One or more watchdog checks failed");
   }
 };
 
