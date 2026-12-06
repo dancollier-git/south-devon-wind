@@ -20,6 +20,22 @@ Exploratory historical audit, 18 October–6 December 2026: 659 archived shared-
 
 This is a documentation baseline and implementation contract for Fundicator; no forecast collector, existing thresholds, live alert trigger, or scheduled workflow is changed by this entry.
 
+### Approved Fundicator wind scale revision (6 December 2026)
+
+This approved product design supersedes the earlier illustrative mapping and fixed raw-speed threshold proposal for future Fundicator implementation. The shared reference is sustained wind at Prawle (measured for station cards, estimated for forecasts). With the provisional +4 kn / 0 degree offset, the continuous bands are:
+
+| Prawle sustained (kn) | Raw forecast at +4 kn | Wind assessment | Gentleman |
+|---|---|---|---|
+| <18 | <14 | NO GO, insufficient wind | Nothing doing |
+| 18 to <20 | 14 to <16 | WATCH | Worth a look (new hand-to-brow illustration) |
+| 20 to <23 | 16 to <19 | GO candidate | Just powered (previous Worth a look artwork unchanged) |
+| 23 to <26 | 19 to <22 | GO candidate | A stiff breeze |
+| 26 to <32 | 22 to <28 | GO candidate | Going off |
+| 32 to <39 | 28 to <35 | GO candidate | Blowing old grannies’ knickers |
+| >=39 | >=35 | NO GO, excessive wind | A hoolie |
+
+20 kn Prawle is the owner's minimum GO wind reference (5 m wing / 1100 foil). For each relevant sector, use estimated Prawle = raw forecast + active learned offset; equivalent raw trigger = fixed Prawle threshold minus active offset. Do not apply a second correction to the measured station readings. Direction, tide, breaking surf, launch and safety gates override the wind-only classification; unknown data is not NO GO. Location-specific NW +3 and Bigbury threshold adjustments still require explicit review before replacing live assessment rules. SUP mapping remains unresolved. Keep the existing collector and alerting unchanged until implementation is separately reviewed and tested.
+
 ## Pages publication recovery (4 December 2026)
 
 Both production workflows use `.github/actions/publish-pages/action.yml`. It grants the calling job read-only Actions artifact access, uploads a uniquely named artifact for each run attempt, waits up to six checks for artifact visibility, and retries Pages deployment once without repeating weather collection. It checks the public `latest.json` against the archived JSON; the forecast workflow separately verifies its forecast and assessment files. Publication failures remain visible as workflow failures.
