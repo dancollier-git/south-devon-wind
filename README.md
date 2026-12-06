@@ -42,6 +42,24 @@ Owner-stated limits refer to actual on-water sustained wind, not measured or est
 
 **Required on-site Insights reminder:** “Bantham SUP wind calibration — provisional. Current wind screening uses the raw forecast as a proxy for on-water conditions. Prawle may not represent offshore/sheltered beach wind. Review and refine when sufficient comparable forecast and Prawle observations have accumulated, separated by wind sector and model; corroborate the relationship to actual Bantham conditions with rider observations. Do not transfer the wingfoil offset automatically.” Display this as an open calibration task with evidence counts and owner review status; a station comparison alone cannot establish beach wind. Keep the reminder visible until reviewed; do not silently remove or apply a correction.
 
+## Fundicator Bantham SUP surf scale — provisional product baseline (6 December 2026)
+
+Owner approved the Certain death illustration and requested the suggested initial surf bands. These are personal forecast screening preferences for the experienced owner on a 9 ft SUP, not safety limits or universally valid rules. Use **modelled local breaking wave height** in feet, not offshore significant swell height. Preserve source, range and period; compare to observed surf through Observe. If a predicted breaking range straddles bands, use the more restrictive assessment and explain uncertainty; if missing or unusable return UNKNOWN unless an independent known NO GO gate applies.
+
+| Breaking height | Surf-only assessment | Character |
+|---|---|---|
+| <0.5 ft | NO GO, insufficient surf | Nothing doing |
+| 0.5 to <1 ft | WATCH | Worth a look |
+| 1 to 3 ft inclusive | GO candidate | SUPpable |
+| >3 to <4 ft | WATCH | Worth a look |
+| >=4 ft | NO GO, excessive surf | Certain death |
+
+Period modifier: <6 s NO GO for poor surf quality; 6 to <8 s WATCH at best; 8–12 s inclusive preferred; >12 s WATCH at best and NO GO for breaking height >=3 ft. Never upgrade a more restrictive existing status. Excessive surf maps to Certain death; insufficient surf or other known unsuitable weather/tide maps to Nothing doing, with explicit reason; missing required data remains UNKNOWN. A WATCH uses the approved hand-to-brow artwork. Retain all four SVGs as approved, including the final grimacing Certain death revision.
+
+Retain the separate provisional wind-sector ceilings above (25/15/10 kn) as rejection thresholds, never safety endorsements. No automatic GO when offshore wind is forecast: RNLI recommends avoiding offshore wind; local safety assessment, tide/current, gusts, access, daylight, lifeguard warnings and actual conditions can veto any candidate. No Prawle offset for SUP. Exact tide window and wind WATCH margins remain pending owner review; do not invent them. Preserve the Insights calibration reminder. Candidate classifications alone are not launch advice. Source: https://rnli.org/safety/choose-your-activity/stand-up-paddle-boarding.
+
+Documentation only; no collector, alert, existing production rules or workflows changed. Codex should implement as configurable pilot preferences only after the remaining gates are resolved and boundary tests are added.
+
 ## Pages publication recovery (4 December 2026)
 
 Both production workflows use `.github/actions/publish-pages/action.yml`. It grants the calling job read-only Actions artifact access, uploads a uniquely named artifact for each run attempt, waits up to six checks for artifact visibility, and retries Pages deployment once without repeating weather collection. It checks the public `latest.json` against the archived JSON; the forecast workflow separately verifies its forecast and assessment files. Publication failures remain visible as workflow failures.
