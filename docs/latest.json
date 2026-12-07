@@ -1,22 +1,19 @@
 {
   "source": "https://nci-prawlepoint.org.uk/scripts/wx-data.php",
-  "retrieved_at": "2026-12-07T11:40:38.017012+00:00",
-  "observation_time": "2026-12-07T11:39:52+00:00",
-  "observation_time_raw": "Mon, 7 Dec 2026 11:39:52 +0000",
-  "age_seconds": 46.0,
-  "wind_speed_knots": 0.0,
-  "latest_wind_speed_knots": 0.0,
-  "gust_knots": 0.9,
-  "direction_degrees": 109.0,
-  "average_direction_degrees": 109.0,
-  "dominant_direction": "ESE",
+  "retrieved_at": "2026-12-07T12:40:33.627473+00:00",
+  "observation_time": "2026-12-07T12:40:01+00:00",
+  "observation_time_raw": "Mon, 7 Dec 2026 12:40:01 +0000",
+  "age_seconds": 32.6,
+  "wind_speed_knots": 1.7,
+  "latest_wind_speed_knots": 3.5,
+  "gust_knots": 4.3,
+  "direction_degrees": 135.0,
+  "average_direction_degrees": 135.0,
+  "dominant_direction": "SE",
   "averaging_period_minutes": 10,
   "stale": false,
   "stale_after_seconds": 600,
   "warnings": [],
-  "status": "unverified",
-  "quality_flags": [
-    "Zero wind not independently verified"
-  ],
+  "status": "ok",
   "wind_alert": false
 }
