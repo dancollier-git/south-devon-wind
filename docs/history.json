@@ -16790,5 +16790,24 @@
     "warnings": [],
     "status": "ok",
     "wind_alert": true
+  },
+  {
+    "source": "https://nci-prawlepoint.org.uk/scripts/wx-data.php",
+    "retrieved_at": "2026-12-10T06:56:01.944389+00:00",
+    "observation_time": "2026-12-10T06:55:29+00:00",
+    "observation_time_raw": "Thu, 10 Dec 2026 06:55:29 +0000",
+    "age_seconds": 32.9,
+    "wind_speed_knots": 38.2,
+    "latest_wind_speed_knots": 40.8,
+    "gust_knots": 44.3,
+    "direction_degrees": 266.0,
+    "average_direction_degrees": 266.0,
+    "dominant_direction": "W",
+    "averaging_period_minutes": 10,
+    "stale": false,
+    "stale_after_seconds": 600,
+    "warnings": [],
+    "status": "ok",
+    "wind_alert": true
   }
 ]
